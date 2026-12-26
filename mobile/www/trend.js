@@ -45,17 +45,26 @@ window.monitorTrend = (() => {
       {1:10000,6:60000,24:240000}[hours]
     // Push buckets retain source times. Adjacent buckets can span nearly two steps.
     const maxGap = interval * (data.transport === 'push' || !data.stepMs ? 2 : 1.5)
+    const start = rows[0].time, end = rows[rows.length-1].time
+    // received_samples.history includes empty query bounds even when every bucket arrived.
+    // Keep those times for the plot, but retain only observations and actual gaps in the list.
+    const bounds = data.transport === 'push' && end-start === hours*3600000
+    if (bounds && rows[0].value === null) rows.shift()
+    if (bounds && rows[rows.length-1].value === null) rows.pop()
     const entries = []
+    function gap(from,to) {
+      entries.push({time:(from+to)/2,from,to,value:null})
+    }
+    if (bounds && rows[0].value !== null && rows[0].time-start > maxGap) gap(start,rows[0].time)
     for (const row of rows) {
       const prev = entries[entries.length-1]
-      if (prev && row.time-prev.time > maxGap) {
-        // An interval is selectable, but is never included in sample statistics.
-        entries.push({time:(prev.time+row.time)/2, from:prev.time, to:row.time, value:null})
-      }
+      if (prev && prev.value !== null && row.value !== null && row.time-prev.time > maxGap) gap(prev.time,row.time)
       entries.push(row)
     }
+    const last = rows[rows.length-1]
+    if (bounds && last.value !== null && end-last.time > maxGap) gap(last.time,end)
     const margin = (peak-valley) * .12 || Math.abs(peak) * .05 || 1
-    return {rows:entries, valid:valid.length, first:valid[0].time, stats:[peak,valley,mean], low:valley-margin, high:peak+margin,
+    return {rows:entries, start, end, valid:valid.length, first:valid[0].time, stats:[peak,valley,mean], low:valley-margin, high:peak+margin,
       unit:point.unit || data.unit || ''}
   }
 
@@ -75,7 +84,7 @@ window.monitorTrend = (() => {
     const step = (high-low)/3
     const ticks = Array.from({length:4}, (_,i) => number(high-i*step, Math.max(0,Math.min(6,1-Math.floor(Math.log10(step))))))
     const left = Math.min(w*.32,Math.max(...ticks.map(t => ctx.measureText(t).width))+9), right = w-5
-    const start = rows[0].time, span = rows[rows.length-1].time-start
+    const start = model.start, span = model.end-start
     const x = time => left + (span ? (time-start)/span : .5)*(right-left)
     const y = value => top + (high-value)/(high-low)*(bottom-top)
     view.axis = {left, right, start, span}

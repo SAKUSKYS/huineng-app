@@ -35,6 +35,12 @@ try {
         const params = new URLSearchParams(path.split('?')[1])
         const point = params.get('point'), hours = Number(params.get('hours'))
         if (hours === 24) return {status:403}
+        if (point==='bounds.p' || point==='timeout.p') {
+          const points = Array.from({length:360},(_,i)=>({time:time+5000+i*10000,value:i}))
+          if (point==='timeout.p') points[359].value = null
+          return {status:200,data:{point,unit:'kW',transport:'push',
+            samples:[{time,value:null},...points,{time:time+3600000,value:null}]}}
+        }
         const rows = point === 'test.p' && hours === 1 ? samples : [{time,value:0}]
         return {status:200,data:{point,unit:'kW',samples:rows,stepMs:10000,transport:'push'}}
       }}
@@ -128,6 +134,15 @@ try {
     })
     assert.equal(await panel.evaluate(p => p.open),false)
     assert.equal(await host.locator('.ht-inspector').isVisible(),false)
+    await page.evaluate(() => {monitorTrend.reset(); mount('detail','bounds.p')})
+    await panel.locator('summary').tap()
+    await panel.getByText('有效 360 条').waitFor()
+    assert.equal(await panel.getByText('无缺测').isDisabled(),true)
+    await page.evaluate(() => mount('detail','timeout.p'))
+    await panel.locator('summary').tap()
+    await panel.getByText('有效 359 条').waitFor()
+    await panel.getByRole('button',{name:'缺测 1',exact:true}).tap()
+    await checkIndex(359)
     await page.evaluate(() => monitorTrend.reset())
     assert.equal(await page.locator('.hn-trend').count(),0)
     await page.close()
