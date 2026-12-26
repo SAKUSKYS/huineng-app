@@ -175,7 +175,12 @@ function populateFavorites() {
 }
 function overview() {
   const root = $('overview')
-  if (!$('powerHero')) root.append(block('shortcuts'),block('powerHero','group'),block('flowPanel'),block('ranking'),block('favoriteList'),block('alarmPreview'),block('gatewayHealth'))
+  if (!$('powerHero')) {
+    // Keep the ranking and its view switch in one grid cell, including after rotation.
+    const branch = block('branchPower')
+    branch.append(block('flowPanel'),block('ranking'))
+    root.append(block('shortcuts'),block('powerHero','group'),branch,block('favoriteList'),block('alarmPreview'),block('gatewayHealth'))
+  }
   const points = allPoints()
   const devices = deviceRows()
   const main = primaryPoint(points)

@@ -96,6 +96,20 @@
 .hc-compare .hc-add .hc-picker::after { display:none }
 .hc-compare .hc-plus { font-size:20px }
 .hc-compare.hc-empty .hc-head,.hc-compare.hc-empty .hc-info,.hc-compare.hc-empty .hc-legend { display:none }
+@media(min-width:960px) {
+  .wide .hc-compare:not(.hc-empty) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) clamp(275px,30%,400px);
+    grid-template-rows:auto auto auto;
+    column-gap:22px;
+    padding:18px;
+  }
+  .wide .hc-compare .hc-plot { height:clamp(225px,calc(100dvh - 350px),460px) }
+  .wide .hc-compare .hc-legend { grid-column:2; grid-row:1/-1; padding-left:18px; border-left:1px solid var(--rule) }
+  .wide .hc-compare .hc-line:first-child { border-top:0 }
+  .wide .hc-compare .hc-line { min-height:78px }
+  .wide .hc-compare .hc-periods button { width:68px }
+}
 @media(max-width:365px) {
   .hc-compare { padding-inline:12px }
   .hc-compare .hc-periods button { width:47px; font-size:12px }

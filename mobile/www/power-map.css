@@ -44,9 +44,10 @@
 .pm-invalid { color:var(--muted) }
 .pm-transformer,.pm-main { width:100%; display:grid; grid-template-columns:calc(var(--tap) - 20px) 40px minmax(0,1fr); align-items:center }
 .pm-transformer strong { text-align:right; padding-right:14px; font-size:13px }
-.pm-main { padding-bottom:28px; position:relative; border-radius:8px }
-.pm-main::after { content:""; position:absolute; left:var(--tap); bottom:0; width:2px; height:28px; transform:translateX(-50%); background:var(--wire) }
-.pm-main .pm-dot { transform:translateY(28px) }
+.pm-main { margin-bottom:28px; position:relative; border-radius:8px }
+.pm-main::after { content:""; position:absolute; left:var(--tap); bottom:-28px; width:2px; height:28px; transform:translateX(-50%); background:var(--wire) }
+.pm-main .pm-dot { display:none }
+.pm-main::before { content:""; position:absolute; left:var(--tap); bottom:-33px; transform:translateX(-50%); width:7px; height:7px; border-radius:50%; background:var(--wire) }
 .pm-heading { display:flex; align-items:center; flex-wrap:wrap; gap:2px 7px; justify-content:flex-end; padding-right:6px }
 .pm-values { text-align:left; padding-left:4px }
 .pm-values .pm-reading+.pm-reading { font-size:13px }
@@ -69,6 +70,35 @@
 .pm-path[data-flow="reverse"] i::after { transform:translate(-50%,-50%) rotate(-135deg) }
 .pm-foot { justify-content:space-between; flex-wrap:wrap; border-top:1px solid var(--rule); padding-top:12px }
 .pm-foot .pm-reading,.pm-foot .pm-reading b { font-size:13px; font-weight:400 }
+/* Fit both busbars without shrinking the device touch targets. */
+@media(min-width:600px) and (max-height:710px) {
+  .pm-board { padding-block:44px 8px }
+  .pm-board .pm-branch .pm-symbol { height:42px; margin-bottom:2px }
+  .pm-board .pm-transformer .pm-symbol { height:42px }
+  .pm-board .pm-main .pm-symbol { height:52px }
+  .pm-board .pm-branch { padding-bottom:3px }
+  .pm-board .pm-code { font-size:12px }
+  .pm-board .pm-reading { line-height:1.3; font-size:16px }
+  .pm-board .pm-branch strong { line-height:1.45; font-size:14px }
+  .pm-info { margin-block:4px }
+}
+@media(max-width:599px) and (max-height:740px) {
+  #devices .points-title { margin-bottom:6px }
+  .pm-board { padding-top:44px; padding-bottom:8px }
+  .pm-board .pm-symbol { height:44px }
+  .pm-board .pm-branch .pm-symbol { margin-bottom:2px }
+  .pm-board .pm-branch { padding-bottom:3px }
+  .pm-board .pm-reading { line-height:1.4 }
+  .pm-board .pm-branch strong { line-height:1.45 }
+}
+@media(max-width:599px) and (max-height:610px) {
+  .pm-board .pm-symbol { height:34px }
+  .pm-board .pm-main .pm-symbol { height:42px }
+  .pm-info { margin-block:4px }
+  .pm-board .pm-branch strong { font-size:12px }
+  .pm-board .pm-branch .pm-state,.pm-board .pm-branch .pm-pt { font-size:11px }
+  .pm-board .pm-branch,.pm-board .pm-code { line-height:1.25 }
+}
 @container (min-width:480px) {
   .pm-board,.pm-converter { padding-inline:20px }
   .pm-title,.pm-branch strong,.pm-heading strong,.pm-transformer strong,.pm-tools button { font-size:15px }

@@ -1,13 +1,30 @@
 nav { grid-template-columns:repeat(6,minmax(0,1fr)); padding-inline:max(4px,calc(var(--edge) / 2)) }
+body:not(.tablet) nav button { min-height:48px; padding-block:7px; border-radius:0 0 10px 10px }
+body:not(.tablet) nav button[aria-current] { color:#a9d7ff; background:linear-gradient(#20456c,transparent) }
 #analysisModes,.lp-periods { display:flex; border-radius:11px; background:var(--surface); padding:3px; margin-bottom:14px }
 #analysisModes button { white-space:nowrap }
+#analysisModes button,.lp-periods button { touch-action:manipulation }
 @media(max-width:410px) { #analysis #analysisModes button { font-size:clamp(12px,3.45vw,14px) } }
 #analysisModes button,.lp-periods button { flex:1; min-height:38px; font-size:14px; color:var(--muted); border-radius:8px }
 #analysisModes button[aria-pressed=true],.lp-periods button[aria-pressed=true] { background:#204a76; color:var(--ink); font-weight:600 }
 .lp-picker { display:flex; align-items:center; gap:8px; margin-bottom:12px }
 .lp-picker select { min-width:0; flex:1; padding-left:10px }
 .lp-periods { flex:none; width:46%; margin:0; background:#11253d }
-.lp-periods button { font-size:12px }
+.lp-periods button { font-size:12px; min-height:40px }
+@media(max-width:440px) {
+  .lp-picker { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; margin-bottom:8px }
+  .lp-picker .lp-periods { width:100%; padding:2px 0; background:transparent }
+  .lp-picker .lp-periods button { font-size:14px; min-height:40px }
+  #analysisModes { margin-bottom:10px }
+  #analysisModes button { min-height:42px }
+}
+@media(min-width:860px) {
+  .tablet .lp-periods { max-width:370px }
+  .tablet .lp-periods button { font-size:14px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  #analysisModes button:active,.lp-periods button:active { transform:scale(.96) }
+}
 .lp-body { padding:16px; border-radius:16px; background:linear-gradient(154deg,#193555,#112136 47%) }
 .lp-head,.lp-summary { display:grid; gap:12px; grid-template-columns:repeat(2,minmax(0,1fr)) }
 .lp-metric small { display:block; color:#b3c7df; font-size:13px }
@@ -34,8 +51,19 @@ nav { grid-template-columns:repeat(6,minmax(0,1fr)); padding-inline:max(4px,calc
 @media(max-width:360px) {
   .lp-body { padding:12px }
   .lp-head b { font-size:22px }
-  .lp-periods { width:49% }
   .lp-range,.lp-detail,.lp-detail small { font-size:11px }
+}
+@media(max-height:660px) {
+  #analysis h2 { margin-bottom:8px }
+  #analysisModes { margin-bottom:6px }
+  .lp-body { padding:10px 14px }
+  .lp-picker { margin-bottom:6px; gap:2px }
+  .lp-range { margin:4px 0 8px }
+  .lp-columns { height:72px; margin-block:6px 3px }
+  .lp-head b { line-height:1.2 }
+  .lp-plot,.lp-summary { padding-top:7px }
+  .lp-plot { padding-bottom:8px }
+  .lp-detail { margin-top:4px; padding:6px 8px }
 }
 @media(min-width:650px) {
   .lp-summary { grid-template-columns:repeat(4,minmax(0,1fr)) }

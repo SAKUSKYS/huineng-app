@@ -2,10 +2,12 @@
 
 // One canvas follows the user between overview and the full instrument view.
 window.tablet = (() => {
+  let stripObserver, layoutPicker
   let wide, large, chosenId = null, scene, deck, importer, generation = 0, groups = new Map()
   const docked = () => !!(wide && ['points','alarms','devices'].includes(tab) && selected && selected.kind !== 'switch')
   const isModel = id => /^(in1|out[1-4]|hv-(in|spare|t1|pt)|pv\d+|ess\d+)$/.test(id)
   function layoutSheet() {
+    const previous = document.querySelector('#content .row.current')
     const split = docked()
     const modal = !!selected && !split
     document.body.classList.toggle('docked',split)
@@ -14,6 +16,10 @@ window.tablet = (() => {
     if (modal) $('monitor').setAttribute('aria-hidden','true')
     else $('monitor').removeAttribute('aria-hidden')
     highlightSelection()
+    // A dock changes the list from two columns to one. Follow the selected
+    // device on that transition, but never pull the list back during polling.
+    const anchor = split ? document.querySelector('#content .row.current') : !selected && previous
+    if (anchor && anchor.offsetWidth) anchor.scrollIntoView({block:'nearest',inline:'nearest'})
   }
   function highlightSelection() {
     const found = docked() && (sheetHistory[0] || selected)
@@ -44,6 +50,8 @@ window.tablet = (() => {
     generation++
     scene?.dispose()
     scene = null
+    stripObserver?.disconnect()
+    stripObserver = layoutPicker = null
     deck?.remove()
     deck = null
     chosenId = null
@@ -96,7 +104,31 @@ window.tablet = (() => {
     wait.textContent = '正在载入设备模型…'
     stage.append(wait)
     const strip = block('twDevices')
-    deck.append(top,stage,strip)
+    const picker = el('div','tw-picker')
+    const shift = direction => {
+      const stride = strip.firstElementChild?.offsetWidth || strip.clientWidth
+      strip.scrollBy({left:direction * stride * Math.max(1,Math.floor(strip.clientWidth/stride))})
+    }
+    const prev = tool('上一组设备','back',()=>shift(-1))
+    const next = tool('下一组设备','next',()=>shift(1))
+    const updateArrows = () => {
+      const max = strip.scrollWidth-strip.clientWidth
+      prev.disabled = strip.scrollLeft <= 1
+      next.disabled = strip.scrollLeft >= max-1
+    }
+    strip.addEventListener('scroll',updateArrows,{passive:true})
+    picker.append(prev,strip,next)
+    layoutPicker = () => {
+      const count = strip.childElementCount
+      if (!count || !picker.clientWidth) return
+      prev.hidden = next.hidden = picker.clientWidth >= count * 105
+      const visible = Math.max(1,Math.min(count,Math.floor(strip.clientWidth / 105)))
+      strip.style.setProperty('--visible',visible)
+      updateArrows()
+    }
+    stripObserver = new ResizeObserver(layoutPicker)
+    stripObserver.observe(picker)
+    deck.append(top,stage,picker)
     const token = ++generation
     load().then(engine => {
       if (generation !== token || !stage.isConnected) return
@@ -129,6 +161,7 @@ window.tablet = (() => {
         chip.dataset.id = id
         strip.append(chip)
       }
+      layoutPicker()
     }
     for (const chip of strip.children) {
       const id = chip.dataset.id
@@ -142,7 +175,7 @@ window.tablet = (() => {
     }
     if (tab !== 'spatial') return
     const aside = $('modelInspector')
-    const scroll = aside.dataset.focus === chosenId ? aside.scrollTop : 0
+    const scroll = aside.dataset.focus === (chosenId || '') ? aside.scrollTop : 0
     aside.dataset.focus = chosenId || ''
     const points = rows.length ? rows : allPoints()
     const primary = primaryPoint(points)

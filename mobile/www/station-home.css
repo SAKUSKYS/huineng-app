@@ -50,7 +50,7 @@
 .pinned-grid .pinned-reading:only-child { grid-column:1/-1; grid-template-columns:minmax(0,1fr) auto }
 .pinned-grid .pinned-reading:only-child .key-value { grid-area:1/2/3/3; align-self:center; margin-top:0 }
 #overview.has-alerts #alarmPreview { order:1 }
-#overview.has-alerts #favoriteList,#overview.has-alerts #flowPanel,#overview.has-alerts #ranking { order:2 }
+#overview.has-alerts #favoriteList,#overview.has-alerts #branchPower { order:2 }
 #gatewayHealth { order:4 }
 #gatewayHealth .section-title { margin-top:8px }
 #gatewayHealth .gateway-entry { padding-block:12px; font-size:13px }
@@ -60,7 +60,7 @@
 .flow-toggle::before { content:""; border-left:1px solid #365475; margin-right:12px }
 #flowPanel:has(.flow-card[hidden])+#ranking .group { padding-block:10px }
 #overview:not(.has-alerts) #alarmPreview { order:3 }
-#ranking:empty { display:none }
+#ranking:empty,#branchPower:has(#flowPanel[hidden]+#ranking:empty) { display:none }
 @media(max-width:360px) {
   #shortcuts { gap:6px }
   .shortcut { padding:8px 7px 5px }
@@ -77,8 +77,6 @@
   #overview { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px 14px; align-items:start }
   #shortcuts { grid-column:1/-1; margin:0 }
   #powerHero { grid-row:span 2 }
-  #flowPanel:has(.flow-card[hidden]) { grid-column:2 }
-  #flowPanel:has(.flow-card[hidden])+#ranking { grid-column:2 }
   #flowPanel .section-title,#favoriteList .section-title,#ranking .section-title,#alarmPreview .section-title { margin-top:0 }
   #favoriteList .pinned-grid { grid-template-columns:repeat(2,minmax(0,1fr)) }
 }

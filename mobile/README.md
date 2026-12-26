@@ -1,6 +1,6 @@
 # 汇能智能 Android 客户端
 
-0.7.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
+0.8.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
 
 ## 首次使用
 
@@ -23,6 +23,11 @@
 - 在设备详情选择「历史趋势」及测点，展开「采样明细」可逐条核对读数。点峰值或谷值可定位对应时刻。补传标记由服务端提供，查询起止时间的空占位不计为缺测。
 - 进入「分析 → 电能质量」，选择设备及指标查看趋势，并在「支路对比」中切换回路。电压和电流谐波畸变率、不平衡度、频率及功率因数按站点实际测点展示。
 - 在「我的 → 连接诊断」切换网关，核对上报与接收时间、采样间隔、超时和关联设备。最近请求记录用于排查本次会话的接口响应。
+
+## 历史区间统计
+
+- 在「设备 → 历史趋势」或「测点详情」展开「区间统计」。拖动两条滑杆，或点曲线后选「设为起点」「设为终点」。点「全时段」可恢复整个查询范围。
+- 首尾变化取终点值减起点值，极差取最高值减最低值。样本均值仅计入选区内有效读数，保留缺测提示和补传条数。开关量及有效样本不足两条的曲线不显示区间统计。
 
 ## 告警与开关操作
 
@@ -103,6 +108,10 @@ node mobile/test-alarm-log.mjs
 node mobile/test-switch.mjs
 node mobile/test-electrical.mjs
 node mobile/test-history-list.mjs
+node mobile/test-trend-range.mjs
+node mobile/test-layout.mjs
+# 可选，检查 WebGL 界面并在 .qa/android-ui 保留截图
+node mobile/test-layout.mjs --webgl --capture
 # 桥接测试另需完整联调目录，或同级的 huineng-platform 和 huineng-edge
 python -I -B -X utf8 mobile/android/tests/check_bridge.py --live
 ```

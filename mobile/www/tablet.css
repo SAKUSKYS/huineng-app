@@ -7,7 +7,7 @@
 .tablet #content { grid-area:main; min-width:0 }
 .tablet nav { grid-area:nav; display:flex; flex-direction:column; align-items:stretch; overflow:auto; gap:6px; padding:16px 9px; border:0; border-right:1px solid #22344a; background:linear-gradient(#142b46,#0e1d30) }
 .tablet nav::before { content:""; background:url('brand.svg') no-repeat center/42px; height:46px; flex:none; margin:0 0 15px }
-.tablet nav button { min-height:67px; padding:8px; border-radius:12px; font-weight:500; font-size:13px }
+.tablet nav button { min-height:clamp(52px,calc((100dvh - 140px)/7),67px); padding:8px; border-radius:12px; font-weight:500; font-size:13px }
 .tablet nav button[aria-current] { color:#a3d4ff; background:#234568 }
 .tablet nav button[aria-current]::after { width:3px; top:22%; bottom:22%; left:0; right:auto; height:auto; border-radius:0 4px 4px 0 }
 .tablet nav button svg { display:block; width:23px; height:23px; margin:0 auto 4px }
@@ -19,7 +19,10 @@
 .tablet .entry-body { width:100%; padding:30px 36px }
 .tablet #bar .station-heading { display:flex; align-items:center; gap:20px }
 .tablet .group { border-radius:13px }
-.tablet .row.current { background:#203c59; box-shadow:inset 3px 0 #7cbcff }
+.tablet .row.current {
+  background:#203c59; box-shadow:inset 3px 0 #7cbcff;
+  margin-inline:-16px; padding-inline:16px; width:calc(100% + 32px); scroll-margin-block:12px;
+}
 .tablet .shortcut { padding:12px 18px; display:flex; align-items:center; justify-content:space-between; gap:4px }
 .tablet .shortcut>span { font-size:14px }
 .tablet .shortcut small { margin-left:0 }
@@ -27,8 +30,9 @@
 .tablet #overview { gap:14px }
 .tablet #shortcuts { gap:14px; margin:0; grid-column:1/-1 }
 .tablet #overview .section-title { margin-top:0 }
+.tablet #overview .section-title .link { min-width:48px; justify-content:flex-end }
 .tablet #overview .section-title h3 { font-size:16px }
-.tablet #overview>#twinDeck { order:-1 }
+.tablet #overview>#twinDeck { order:-1; grid-column:1/-1 }
 .tablet #overview>#shortcuts { order:-2 }
 .tablet #overviewTrend .ht-plot { height:145px }
 .tablet #detailTrend .ht-plot { height:184px }
@@ -53,9 +57,16 @@
 #twinStage { position:relative; flex:1; min-height:232px; touch-action:none }
 #twinStage>div:not(#twWait) { position:absolute!important; inset:0 }
 #twWait { position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted); gap:12px }
-#twDevices { position:relative; display:flex; border-top:1px solid #284763; background:#102238; overflow-x:auto; scrollbar-width:none; min-height:74px }
+.tw-picker { display:flex; min-width:0; flex:none; border-top:1px solid #284763; background:#102238 }
+.tw-picker .tw-tool { width:44px; color:#8bc6ff }
+.tw-picker button:disabled { opacity:.28 }
+.tw-picker .tw-tool:first-child { border-right:1px solid var(--rule) }
+.tw-picker .tw-tool svg { width:18px; height:18px }
+#twDevices { position:relative; flex:1; display:flex; overflow-x:auto; overscroll-behavior-x:contain; scrollbar-width:none; min-height:74px; scroll-snap-type:x mandatory }
 #twDevices::-webkit-scrollbar { display:none }
-.tw-device { text-align:left; min-width:119px; padding:12px 14px; border-right:1px solid var(--rule); flex:1 0 auto }
+.tw-device { text-align:left; padding:10px; border-right:1px solid var(--rule); flex:0 0 calc(100% / var(--visible,3)); scroll-snap-align:start }
+.tw-device>small { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.tw-device .tw-value { line-height:1.35 }
 .tw-device[aria-pressed=true] { background:#214768; box-shadow:inset 0 -3px #80cdff }
 .tw-device>small { color:#b4cee8; font-size:12px; display:block }
 .tw-value { display:block; font-size:17px; line-height:1.45 }
@@ -76,12 +87,19 @@
 .wide #overview #twinDeck { grid-column:1; grid-row:2; align-self:stretch; min-height:408px }
 .wide #overview #powerHero { grid-column:2; grid-row:2; height:100% }
 .wide #overview:not(:has(#twinDeck)) #powerHero { grid-column:1/-1 }
-.wide #flowPanel { grid-column:1 }
-.wide #ranking,.wide #favoriteList { grid-column:2 }
-.wide #gatewayHealth { grid-column:1/-1 }
+.wide #branchPower { grid-column:1 }
+.wide #alarmPreview { grid-column:2 }
+.tablet #gatewayHealth,.tablet #favoriteList { grid-column:1/-1 }
+.wide #favoriteList .pinned-grid { grid-template-columns:repeat(auto-fit,minmax(180px,1fr)) }
 .wide #spatial { display:grid; grid-template-columns:minmax(0,1fr) clamp(300px,28%,420px); height:100%; grid-template-rows:minmax(460px,1fr) }
-.wide:not(.docked) :is(#deviceList,#pointList,#alarmList)>.group { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:26px }
-.wide:not(.docked) :is(#deviceList,#pointList,#alarmList) .row:nth-child(2) { border-top:0 }
+.wide:not(.docked) :is(#deviceList,#pointList)>.group { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:26px }
+.wide:not(.docked) :is(#deviceList,#pointList) .row:nth-child(2) { border-top:0 }
+.wide:not(.docked) #alarmList { container-type:inline-size }
+@container (min-width:760px) {
+  #alarmList>.group { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:24px }
+  #alarmList .row:nth-child(2) { border-top:0 }
+}
+.tablet .group>.plain:last-child,.tablet .group>.empty:only-child { grid-column:1/-1 }
 .wide:not(.docked) #devices,.wide:not(.docked) #points { display:grid; gap:8px 20px; grid-template-columns:1fr 1fr; align-items:center }
 .wide:not(.docked) :is(#pointList,#deviceList,#points .points-title) { grid-column:1/-1 }
 .wide:not(.docked) :is(#points,#devices) :is(.lookup,.filters) { margin:0 }
@@ -89,8 +107,53 @@
 .wide #profile h2 { grid-column:1/-1 }
 .wide #account { grid-row:2/7 }
 .wide #profile>:is(.primary,.plain,.group) { grid-column:2; margin:0; width:100%; max-width:none }
-.tablet #analysisModes { max-width:630px }
-.tablet .lp-plot { height:240px }
+.tablet #analysis { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:14px 24px }
+.tablet #analysis h2 { margin:0 }
+.tablet #analysisModes { width:100%; max-width:630px; justify-self:end; margin:0 }
+.tablet #analysis > :not(h2,#analysisModes) { grid-column:1/-1; min-width:0 }
+.tablet .lp-columns { height:clamp(104px,calc(42dvh - 168px),295px) }
+.tablet #analysisModes button,.tablet #deviceModes button { min-height:42px }
+.tablet #overview #branchPower,.tablet #overview #alarmPreview { align-self:stretch }
+.tablet #overview .flow-card { padding:14px 16px 16px }
+.tablet .flow-track { margin-block:10px 16px }
+.tablet .flow-node strong { font-size:21px }
+.tablet #spatial .tw-top .tw-tool { width:46px }
+@media(max-height:660px) {
+  .tablet nav { padding-block:10px; gap:3px }
+  .tablet nav::before { margin-bottom:6px }
+  .tablet nav button { padding-block:5px }
+  .tablet #bar,.tablet.docked #sheet header { min-height:56px; padding-block:6px }
+  .tablet #bar { margin-bottom:10px }
+  .tablet #analysis { row-gap:10px }
+  .tablet .lp-picker { gap:8px }
+  .tablet .lp-columns { height:clamp(85px,calc(100dvh - 485px),160px) }
+  .tablet #content { padding-bottom:12px }
+  .wide #spatial { grid-template-rows:minmax(390px,1fr) }
+}
+@media(max-height:525px) {
+  .tablet nav::before { display:none }
+  .tablet nav button { min-height:44px; padding-block:1px }
+}
+@media(min-width:720px) and (max-width:959px) {
+  .tablet #overview { grid-template-columns:minmax(0,1.08fr) minmax(0,1fr) }
+  .tablet #overview #powerHero { grid-column:1; grid-row:span 2; padding:14px; height:100%; display:flex; flex-direction:column }
+  .tablet #overview #overviewTrend { flex:1; display:flex; flex-direction:column }
+  .tablet #overview #overviewTrend .hn-trend { flex:1; display:flex; flex-direction:column }
+  .tablet #overview #overviewTrend .ht-plot { flex:1; min-height:120px }
+  .tablet #branchPower,.tablet #alarmPreview { grid-column:2 }
+  .tablet #branchPower { order:1 }
+  .tablet #overview .section-title h3 { font-size:14px; gap:6px }
+  .tablet #overview .flow-card,.tablet #alarmPreview .group { padding-inline:10px }
+  .tablet #overview .flow-toggle::before { margin-right:6px }
+  .tablet #overview .flow-node strong { font-size:17px }
+  .tablet #overview #favoriteList { order:4 }
+  .tablet #overview .alarm-state { margin-left:4px }
+}
+@media(min-width:720px) and (max-width:800px) {
+  .tablet #overviewTrend .ht-periods button { width:44px }
+  .tablet #overview #powerHero { padding:10px }
+  .tablet .key-value b { font-size:14px }
+}
 @media(min-width:1350px) {
   .wide #overview #twinDeck { min-height:460px }
   .wide #overviewTrend .ht-plot { height:195px }
@@ -104,7 +167,8 @@
   .tablet .entry-body { max-width:540px }
 }
 @media(max-width:959px) {
-  .tablet #twinDeck { height:clamp(410px,45vh,590px) }
+  .tablet #twinDeck { height:clamp(390px,40dvh,540px) }
+  .tablet #modelDock #twinDeck { height:clamp(400px,52dvh,800px) }
   .tablet #bar .station-heading { display:block }
 }
 @media(prefers-reduced-motion:no-preference) {
