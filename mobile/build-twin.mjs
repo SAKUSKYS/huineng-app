@@ -1,4 +1,4 @@
-// Package only the tablet renderer. A platform-only checkout can use the sibling models repository.
+// Use integrated sources for joint development or the app's pinned dependency set.
 import { build } from 'vite'
 import { fileURLToPath } from 'node:url'
 import { join, resolve } from 'node:path'
@@ -6,16 +6,19 @@ import { existsSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const models = [root,resolve(root,'../huineng-models')].find(base=>existsSync(join(base,'src/twin/scene.ts')))
-if (!models) throw new Error('请组装 src/twin 或将 huineng-models 放在平台仓库同级。')
+const sources = [root,resolve(root,'.qa/twin-sources')].find(base=>existsSync(join(base,'src/distributionRoom.ts')))
+const models = [sources,resolve(root,'../huineng-models')].find(base=>base && existsSync(join(base,'src/twin/scene.ts')))
+if (!sources || !models) throw new Error('请先运行 npm run prepare:3d 获取固定版本的三维依赖。')
 const output = resolve(root,'.qa/android-tools/tablet-twin.js')
 const runtime = resolve(root,'mobile/twin')
 const result = await build({
   root, configFile:false, publicDir:false, logLevel:'warn',
+  esbuild:{tsconfigRaw:{compilerOptions:{target:'ES2022',useDefineForClassFields:true}}},
   resolve:{dedupe:['three'],alias:[
-    {find:/^\.\.\/(pointDisplay|readingEvidence|energyCalendar|distributionRoom)$/,replacement:resolve(root,'src').replaceAll('\\','/')+'/$1'},
+    {find:/^\.\.\/(pointDisplay|readingEvidence|energyCalendar|distributionRoom)$/,replacement:resolve(sources,'src').replaceAll('\\','/')+'/$1'},
     {find:/^\.\.?\/projectProfile(?:\.ts)?$/, replacement:join(runtime,'profile.ts')},
     {find:/^\.\.\/\.\.\/src\/twin\//,replacement:resolve(models,'src/twin').replaceAll('\\','/')+'/'},
+    {find:/^\.\.\/\.\.\/src\//,replacement:resolve(sources,'src').replaceAll('\\','/')+'/' },
   ]},
   build:{
     write:false, target:'chrome96', minify:'esbuild', sourcemap:false,

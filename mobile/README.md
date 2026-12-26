@@ -79,7 +79,7 @@
 
 ## 构建与站点码
 
-先在平台项目根目录用 Node.js 和 `npm ci` 安装依赖。联调目录直接使用 `src/twin`。独立检出时将 `huineng-models` 放在 `huineng-platform` 同级，构建脚本自动打包平板三维模块并附上 Three.js 许可。
+独立仓库 [huineng-app](https://github.com/SAKUSKYS/huineng-app) 维护手机和平板的同一份源码。以下命令均在仓库根目录执行。先运行 `npm ci`，再用 `npm run prepare:3d` 准备指定版本的三维源码。优先读取同级的两个 Git 仓库，缺少版本时从公开的 GitHub 仓库获取，缓存到 `.qa/twin-sources`。完整联调目录已有 `src/twin`，直接运行原平台的 `npm ci` 即可。
 
 Windows PowerShell 5.1 或 PowerShell 7，JDK 17 或更高。脚本可使用 Android SDK 35，也可在没有完整 SDK 时下载校验过的独立编译工具。首次联网获取依赖后可重复离线构建。调试密钥、密码保护文件和工具留在本机 `.qa/android-tools` 中，不随源码发布。清空这个目录会失去原调试签名。
 
@@ -94,7 +94,8 @@ node mobile/test-ui.mjs --live
 node mobile/test-tablet.mjs
 node mobile/test-alarm-log.mjs
 node mobile/test-switch.mjs
-python -B -X utf8 mobile/android/tests/check_bridge.py --live
+# 桥接测试另需完整联调目录，或同级的 huineng-platform 和 huineng-edge
+python -I -B -X utf8 mobile/android/tests/check_bridge.py --live
 ```
 
 产物为 `.qa/android/huineng-debug.apk`。第二条命令核验已有包的签名和资源，改动原生代码后需重新构建。`--live` 会从本机配电房、光伏和储能站点读取数据。界面测试使用模拟的原生回调，不涵盖实体摄像头、系统授权弹窗和 USB 设备。

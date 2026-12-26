@@ -1,6 +1,7 @@
 """Run the Android bridge on a host JDK with the project's cached android-all jar.
 
 python -B -X utf8 mobile/android/tests/check_bridge.py
+Use an assembled project or sibling huineng-app, huineng-platform and huineng-edge checkouts.
 Add --live to also read three history ranges on the local demo station at port 18741.
 """
 import argparse
@@ -20,9 +21,6 @@ TESTS = Path(__file__).resolve().parent
 ROOT = TESTS.parents[2]
 SRC = TESTS.parent / "app/src/main/java/cn/huinengkj/monitor"
 TOOLS = ROOT / ".qa/android-tools"
-sys.path.insert(0, str(ROOT))
-
-from server import HOST, HuinengServer
 
 
 def java_tool(name):
@@ -34,6 +32,19 @@ def java_tool(name):
 
 
 def check(live):
+    # Only the station fixture comes from the platform. Java sources and tools stay with the app.
+    backend = ROOT if (ROOT / "server.py").is_file() else ROOT.parent / "huineng-platform"
+    if not (backend / "server.py").is_file():
+        raise SystemExit("未找到 server.py。请将 huineng-platform 与客户端仓库并列放置。")
+    paths = [str(backend)]
+    if not (backend / "gateway/__init__.py").is_file():
+        edge = ROOT.parent / "huineng-edge"
+        if not (edge / "gateway/__init__.py").is_file():
+            raise SystemExit("服务端需要 gateway。请将 huineng-edge 与客户端仓库并列放置。")
+        paths.append(str(edge))
+    sys.path[:0] = paths
+    from server import HOST, HuinengServer
+
     jar = TOOLS / "android.jar"
     if not jar.is_file():
         raise SystemExit("需要 .qa/android-tools/android.jar（android-all，含 org.json 实现）。")

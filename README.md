@@ -1,0 +1,39 @@
+# 汇能智能 · 移动客户端
+
+Android 手机与平板共用一个安装包。客户端直连项目 API。手机可查看设备、测点、历史曲线和告警，平板增加三维看板与宽屏分栏。
+
+[使用手册](mobile/README.md) · [项目服务](https://github.com/SAKUSKYS/huineng-platform/tree/dev) · [三维模型](https://github.com/SAKUSKYS/huineng-models/tree/dev) · [开发日志](https://github.com/SAKUSKYS/huineng-docs/blob/dev/docs/开发日志.md)
+
+## 构建 Android 调试包
+
+Windows 需安装 Git、Node.js、npm 和 JDK 17 或更高版本。首次构建需要联网。在仓库根目录运行以下命令。
+
+```powershell
+npm ci
+npm run prepare:3d
+.\mobile\android\build-debug.ps1 -FetchTools
+.\mobile\android\build-debug.ps1 -VerifyOnly
+```
+
+安装包生成在 `.qa/android/huineng-debug.apk`。本机生成的调试密钥只保存在本地。覆盖安装需要沿用相同签名。开发分支不提供正式发行包。
+
+首次启动可输入 HTTPS 站点地址或扫码绑定。没有项目服务时可先查看随包的配电房离线快照。USB 联调在电脑上启动站点后运行「连接安卓平板.bat」。
+
+## 源码与测试
+
+| 路径 | 内容 |
+| --- | --- |
+| [mobile/android](mobile/android) | Android 原生工程、站点会话、扫码、通知与打包脚本 |
+| [mobile/www](mobile/www) | 手机与平板的监测界面 |
+| [mobile/twin](mobile/twin) | 三维场景、触摸操作和仪表镜头 |
+| [mobile/prepare-twin.mjs](mobile/prepare-twin.mjs) | 平台和模型仓依赖版本 |
+
+`npm test` 使用本机 Edge 测试 UI、平板 WebGL、告警和开关交互。涉及实际 API 的测试及站点要求见[使用手册](mobile/README.md#构建与站点码)。
+
+客户端早期开发记录从 [huineng-platform 的移动端目录](https://github.com/SAKUSKYS/huineng-platform/tree/44e8564ff816bc118616fbff0587f8133cdbe1b4/mobile) 按路径提取，原提交仍可查阅。后续客户端开发在本仓库的 `dev` 分支进行。
+
+## 许可
+
+© 2026 SAKUSKY。自有代码按 HSL-NC 1.0 允许个人学习、非商业研究和本地修改。商业使用、对外分发及生产部署须另行授权。
+
+[许可范围](LICENSE) · [非商业条款](LICENSES/HSL-NC-1.0.md) · [商业条款](LICENSES/HSL-Commercial-1.0.md) · [第三方组件](mobile/android/licenses/THIRD_PARTY_NOTICES.md)

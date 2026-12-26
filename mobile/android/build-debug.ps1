@@ -124,8 +124,12 @@ $payload['assets/licenses/three-LICENSE.txt'] = Join-Path (Split-Path $mobile -P
 foreach ($file in 'ZXing-LICENSE.txt','ZXing-NOTICE.txt','THIRD_PARTY_NOTICES.md') {
     $payload["assets/licenses/$file"] = Join-Path $PSScriptRoot "licenses/$file"
 }
+$licenseRoot = Split-Path $mobile -Parent
+# The assembled workspace retains each repository's notices separately.
+$appLicenses = Join-Path $licenseRoot "$([char]0x8bb8)$([char]0x53ef)$([char]0x6587)$([char]0x4ef6)/huineng-app"
+if (Test-Path -LiteralPath $appLicenses -PathType Container) { $licenseRoot = $appLicenses }
 foreach ($file in 'LICENSE','LICENSES/HSL-NC-1.0.md','LICENSES/HSL-Commercial-1.0.md') {
-    $payload["assets/licenses/$file"] = Join-Path (Split-Path $mobile -Parent) $file
+    $payload["assets/licenses/$file"] = Join-Path $licenseRoot $file
 }
 Test-StationList
 
