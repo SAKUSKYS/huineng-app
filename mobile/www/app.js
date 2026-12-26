@@ -690,6 +690,15 @@ function source() {
   if (frame().source === 'ingest') return '现场采集'
   return '站点数据'
 }
+function sitePermission(...permissions) {
+  if (sample || !session) return false
+  if (session.mode==='demo') return true
+  const user = session.user
+  const scope = user?.siteScope
+  return session.mode==='authenticated' && Array.isArray(user?.permissions) &&
+    permissions.some(key=>user.permissions.includes(key)) &&
+    (user.administrator || scope===undefined || scope==='all' || (Array.isArray(scope) && scope.includes('@current-station')))
+}
 let analysisMode = 'power'
 let analysisRefresh = 0
 let comparePrimary = ''
@@ -698,7 +707,8 @@ function resetAnalysis(clearMode = false) {
   window.powerProfile.reset()
   window.phasePanel.reset()
   window.powerQuality.reset()
-  for (const id of ['powerPanel','comparePanel','phasePanel','qualityPanel','analysisEmpty']) $(id).textContent = ''
+  window.energyBalance?.reset()
+  for (const id of ['powerPanel','energyPanel','comparePanel','phasePanel','qualityPanel','analysisEmpty']) $(id).textContent = ''
   if (clearMode) {
     analysisMode = 'power'
     comparePrimary = ''
@@ -718,7 +728,8 @@ function analysis() {
   const points = allPoints()
   const first = primaryPoint(points)
   const power = points.some(p => p.unit === 'kW')
-  const modes = {power,compare:true,phase:window.phasePanel.available(points),quality:window.powerQuality.available(points)}
+  const energy = power && sitePermission('analysis.view','monitor.view','devices.view')
+  const modes = {power,energy,compare:true,phase:window.phasePanel.available(points),quality:window.powerQuality.available(points)}
   if (!modes[analysisMode]) {
     resetAnalysis()
     analysisMode = power ? 'power' : 'compare'
@@ -738,12 +749,15 @@ function analysis() {
     window.powerProfile.reset()
     window.phasePanel.reset()
     window.powerQuality.reset()
+    window.energyBalance?.reset()
     return
   }
   const version = epoch
   const opts = {points,origin,epoch,refresh:analysisRefresh,manual:$('interval').value === '0',
     sample:sample ? sampleHistory || {} : null,
     primary:pointById(comparePrimary) || first,
+    timestamp:frame().timestamp,gatewayId:frame().delivery?.gatewayId,source:frame().source,
+    connected:feed.error ? false : frame().delivery?.connected,
     onUnauthorized() {
       if (version !== epoch || sample) return
       clear()
@@ -751,7 +765,8 @@ function analysis() {
     },
     openPoint:(id,item)=>openSheet('point',id,item),
   }
-  if (analysisMode === 'quality') window.powerQuality.render($('qualityPanel'))
+  if (analysisMode === 'energy') window.energyBalance.mount($('energyPanel'),opts)
+  else if (analysisMode === 'quality') window.powerQuality.render($('qualityPanel'))
   else if (analysisMode === 'phase') window.phasePanel.mount($('phasePanel'),opts)
   else if (analysisMode === 'compare') window.monitorCompare.mount($('comparePanel'),opts)
   else window.powerProfile.mount($('powerPanel'),opts)
