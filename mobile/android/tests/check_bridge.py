@@ -75,17 +75,27 @@ def check(live):
                 credentials = {"username": "test-" + secrets.token_hex(5), "password": secrets.token_urlsafe(28)}
                 token, account, _ = server.accounts.setup(dict(credentials, name="临时验收"))
                 server.accounts.logout(token, account)
+                # The temporary station owns this alarm. No external gateway or installed project is involved.
+                with server.store.write() as db:
+                    alarm_id = db.execute(
+                        "INSERT INTO simulation_alarm(point_id,device,message,level,start) VALUES (NULL,?,?,2,1)",
+                        ("配电房", "通信异常"),
+                    ).lastrowid
                 # Desktop HttpURLConnection suppresses Origin unless explicitly enabled.
                 command = [java_tool("java"), "-Dsun.net.http.allowRestrictedHeaders=true", "-cp",
                            os.pathsep.join([str(classes), str(jar)]),
                            "cn.huinengkj.monitor.StationHistoryTest", "--session"]
                 if live:
                     command.append("--live")
-                payload = json.dumps({"credentials": credentials, "port": server.server_port})
+                payload = json.dumps({"credentials": credentials, "port": server.server_port,
+                                      "alarmId": f"simulation-{alarm_id}"})
                 subprocess.run(command, input=payload.encode(), timeout=75, check=True)
                 with closing(sqlite3.connect(database)) as db:
                     if db.execute("SELECT COUNT(*) FROM customer_session").fetchone()[0]:
                         raise AssertionError("Server retained an active session after logout.")
+                    orders = db.execute("SELECT alarm_id,status,revision FROM ops_work_order ORDER BY id").fetchall()
+                    if orders != [(None, "completed", 5), (alarm_id, "pending", 1)]:
+                        raise AssertionError("Unexpected order writes or revision count.")
             finally:
                 server.shutdown()
                 thread.join()

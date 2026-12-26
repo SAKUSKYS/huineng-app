@@ -2,6 +2,7 @@
 
 const $ = id => document.getElementById(id)
 const paths = {
+  orders:'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 11h8M8 15h5',
   cube:'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10',
   plus:'M5 12h14M12 5v14', minus:'M5 12h14',
   fit:'M3 9V3h6M15 3h6v6M21 15v6h-6M9 21H3v-6',
@@ -252,6 +253,7 @@ function task(value) {
   $('entry').setAttribute('aria-busy',String(value))
 }
 function clear(resetNative = true) {
+  window.workOrders.reset()
   window.linkMonitor.reset()
   window.powerMap.reset()
   deviceDiagram = false
@@ -416,6 +418,7 @@ async function read(target, path, key) {
   const start = performance.now()
   const { status, data } = await station.request(origin,path)
   if (version !== epoch) return
+  target.unreachable = status === 0
   window.linkMonitor.record(key,status === 200 && Array.isArray(data[key]),status,start)
   if (status === 401) {
     clear()
@@ -462,6 +465,7 @@ $('refresh').onclick = () => {
   if (tab === 'analysis' && !loading) analysisRefresh++
   refresh()
   if (window.monitorTrend && !sample) window.monitorTrend.refresh()
+  window.workOrders.refresh()
 }
 $('stationInfo').onclick = () => switchTab('profile')
 document.addEventListener('visibilitychange', () => {
@@ -556,6 +560,10 @@ function pointRow(p, keyword) {
   row.append(head,value,icon('next'))
   return row
 }
+function alarmNumber(id) {
+  const match = /^simulation-([0-9]{1,15})$/.exec(id)
+  return match ? 'ALM-'+match[1].padStart(6,'0') : id
+}
 function alarmRow(a, keyword) {
   const row = button('alarm-row row','',() => openSheet('alarm',a.id,row))
   row.dataset.alarm = a.id
@@ -563,7 +571,7 @@ function alarmRow(a, keyword) {
   const message = el('strong')
   const meta = el('small')
   highlight(message, a.message, keyword)
-  const ids = keyword ? [a.pointId,a.id].filter(id=>typeof id === 'string' && id.toLowerCase().includes(keyword)) : []
+  const ids = keyword ? [a.pointId,alarmNumber(a.id)].filter(id=>typeof id === 'string' && id.toLowerCase().includes(keyword)) : []
   highlight(meta, [a.device || '站点',...ids,date(a.start,true)].join(' · '),keyword)
   head.append(message,meta)
   const state = el('div','alarm-state')
@@ -627,6 +635,7 @@ function setAlarmFilters(patch) {
   render()
 }
 function alarmsView() {
+  if (window.workOrders.panel()) return
   const level = $('level').value
   const state = $('status').value
   const q = $('alarmSearch').value.trim().toLowerCase()
@@ -638,7 +647,7 @@ function alarmsView() {
     })
   } else window.alarmStats.reset()
   const rows = events().filter(a => (!alarmDevice || (a.device || '站点') === alarmDevice) && (!level || String(a.level) === level) && (!state || stateOf(a) === state) &&
-    (!q || [a.message,a.device,a.id,a.pointId].some(value=>String(value || '').toLowerCase().includes(q))))
+    (!q || [a.message,a.device,alarmNumber(a.id),a.id,a.pointId].some(value=>String(value || '').toLowerCase().includes(q))))
   const root = $('alarmList')
   root.textContent = ''
   root.append(el('p','count','共 '+rows.length+' 条记录'),list(rows,a=>alarmRow(a,q),alarmFeed.data ? '暂无符合条件的告警' : '暂无告警数据',true))
@@ -775,6 +784,7 @@ function render() {
 function switchTab(next, reset = false) {
   if (selected) closeSheet()
   if (tab === 'analysis' && next !== tab) resetAnalysis()
+  if (tab === 'alarms' && next !== tab) window.workOrders.events(false)
   tab = next
   limit = 60
   if (reset && tab === 'devices') {
@@ -785,7 +795,10 @@ function switchTab(next, reset = false) {
     $('device').value = $('search').value = $('quality').value = ''
     $('onlyFavorites').setAttribute('aria-pressed','false')
   }
-  if (reset && tab === 'alarms') resetAlarmFilters()
+  if (reset && tab === 'alarms') {
+    window.workOrders.events(false)
+    resetAlarmFilters()
+  }
   nav.querySelectorAll('button').forEach(b => {
     const active = b.dataset.tab === next
     $(b.dataset.tab).hidden = !active
@@ -803,7 +816,9 @@ function filter() { limit = 60; render(); $('content').scrollTop = 0 }
 $('deviceSearch').oninput = $('alarmSearch').oninput = $('search').oninput = filter
 $('device').onchange = $('quality').onchange = $('level').onchange = $('status').onchange = filter
 window.onHuinengBack = () => {
+  if (window.orderEditor.guard(detailBack)) return true
   if (selected) detailBack()
+  else if (feed && tab === 'alarms' && !$('orderBoard').hidden) window.workOrders.events()
   else if (feed && tab === 'devices' && deviceDiagram) setDeviceView(false)
   else if (feed && tab !== 'overview') switchTab('overview')
   else if (!feed && !$('directory').hidden) directory(false)
@@ -816,6 +831,7 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && window.onHuinengBack()) e.preventDefault()
 })
 bindDeviceViews()
+window.workOrders.start()
 window.tablet.start()
 if (binding) {
   chosen = binding

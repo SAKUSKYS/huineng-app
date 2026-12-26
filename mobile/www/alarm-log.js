@@ -43,6 +43,8 @@ window.alarmLog = (() => {
     const draw = () => {
       const offline = !!alarmFeed.error
       reload.disabled = busy
+      const create = history.querySelector('[data-create]')
+      if (create) create.disabled = busy || offline || denied || window.workOrders.busy
       actions.hidden = denied || !detail || !canManage()
       ack.hidden = !!event.acknowledgedAt || !!(detail && detail.acknowledgedAt)
       input.disabled = cancel.disabled = busy
@@ -53,7 +55,9 @@ window.alarmLog = (() => {
     input.oninput = draw
     function records(data) {
       history.textContent = ''
-      if (data.workOrderId) history.append(el('small','','关联工单 · '+data.workOrderId))
+      const order = window.workOrders.fromAlarm(data)
+      if (order) history.append(order)
+      else if (data.workOrderId) history.append(el('small','','关联工单 · '+data.workOrderId))
       for (const item of data.records) {
         const row = el('div','log-line')
         const meta = el('small','',date(item.time,true)+' · '+(item.actor || '站点'))

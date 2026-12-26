@@ -1,6 +1,6 @@
 # 汇能智能 Android 客户端
 
-0.8.1 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
+0.9.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
 
 ## 首次使用
 
@@ -23,6 +23,13 @@
 - 在设备详情选择「历史趋势」及测点，展开「采样明细」可逐条核对读数。点峰值或谷值可定位对应时刻。补传标记由服务端提供，查询起止时间的空占位不计为缺测。
 - 进入「分析 → 电能质量」，选择设备及指标查看趋势，并在「支路对比」中切换回路。电压和电流谐波畸变率、不平衡度、频率及功率因数按站点实际测点展示。
 - 在「我的 → 连接诊断」切换网关，核对上报与接收时间、采样间隔、超时和关联设备。最近请求记录用于排查本次会话的接口响应。
+
+## 运维工单
+
+- 在「告警 → 工单」查看站点工单。点状态统计筛选待处理、处理中或已完工记录。可搜索单号、标题、设备或负责人。手机点「筛选」展开更多条件，平板宽屏并排显示列表和详情。
+- 从设备详情查看关联工单，或选「新建工单」报修。本站还没有工单时，可直接点设备建单。告警详情中可创建关联工单，已转单的告警可打开原工单。
+- 指派负责人后可开始处理、添加记录、填写完工说明。提交冲突或未收到确认时先刷新核对。指派信息同时被修改时，选择保留本次修改或沿用站点当前值。应用不会在恢复联网后自动补交工单。
+- 打开工单或手动刷新时按需读取站点数据。切换页面或返回时可选择继续编辑，关闭表单后不保留草稿。告警编号在应用内按 ALM- 序号显示，接口沿用站点返回的原始标识。离线样例没有工单入口。已登录账号须有本站工单查看权限，写入还需工单管理权限。单点登录只读。调试包可在本机联调站按站点权限操作。
 
 ## 历史区间统计
 
@@ -85,6 +92,9 @@
 | 告警确认与备注 | `POST /api/alarms/acknowledge`、`POST /api/alarms/notes` |
 | 本机开关状态、操作与回读 | `GET /api/station-control`、`POST /api/station-control` |
 | 本机操作验证码 | `POST /api/operation-security`，仅允许 `controlSend` |
+| 工单列表、详情 | `GET /api/workorders`、`GET /api/workorders?id=WO-000001` |
+| 报修、告警转单 | `POST /api/workorders`，设备与告警来源二选一 |
+| 指派、记录、流转 | `POST /api/workorders/assignment`、`/api/workorders/notes`、`/api/workorders/status`，提交工单号和修订号 |
 | 单测点趋势 | `GET /api/history?point=in1.p&hours=1`，支持 1、6、24 小时 |
 
 原生层只访问选定站点和白名单接口。设备列表按本次可见测点分组，曲线沿用项目历史数据，缺测段保留空白。调试样例中部分测点附有同一采样时刻向前的历史片段，未附历史的测点不能在样例中查曲线。
@@ -105,6 +115,7 @@ node mobile/test-ui.mjs
 node mobile/test-ui.mjs --live
 node mobile/test-tablet.mjs
 node mobile/test-alarm-log.mjs
+node mobile/test-workorders.mjs
 node mobile/test-switch.mjs
 node mobile/test-electrical.mjs
 node mobile/test-history-list.mjs

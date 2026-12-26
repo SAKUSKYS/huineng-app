@@ -26,6 +26,8 @@
   <script defer src="station-home.js"></script>
   <link rel="stylesheet" href="alarm-log.css">
   <script defer src="alarm-log.js"></script>
+  <script defer src="workorders.js"></script>
+  <script defer src="workorder-editor.js"></script>
   <script defer src="dashboard.js"></script>
   <link rel="stylesheet" href="switch-panel.css">
   <script defer src="switch-panel.js"></script>
@@ -33,6 +35,7 @@
   <script defer src="tablet.js"></script>
   <link rel="stylesheet" href="link-monitor.css">
   <script defer src="link-monitor.js"></script>
+  <link rel="stylesheet" href="workorders.css">
   <link rel="stylesheet" href="power-map.css">
   <script defer src="power-map.js"></script>
   <link rel="stylesheet" href="power-quality.css">
@@ -156,14 +159,40 @@
         <div id="qualityPanel" hidden></div>
       </section>
       <section id="alarms" hidden>
-        <div class="points-title"><h2>告警</h2><button id="clearAlarmFilters" class="link" hidden>重置筛选</button></div>
-        <div id="alarmStats"></div>
-        <div class="lookup"><span data-icon="search"></span><input type="search" aria-label="搜索告警" id="alarmSearch" placeholder="搜索告警内容、设备或编号" autocomplete="off"></div>
-        <div class="filters">
-          <select id="level" aria-label="告警级别"><option value="">全部级别</option><option value="3">紧急</option><option value="2">严重</option><option value="1">普通</option></select>
-          <select id="status" aria-label="告警状态"><option value="">全部状态</option><option value="active">未恢复</option><option value="recovered">已恢复</option><option value="manual">人工结束</option></select>
+        <div class="points-title" id="opsHeader">
+          <h2 id="alertsTitle">告警</h2>
+          <div id="opsTabs" role="group" aria-label="告警与工单" hidden>
+            <button id="eventsTab" aria-pressed="true">告警</button>
+            <button id="ordersTab" aria-pressed="false">工单</button>
+          </div>
+          <button id="clearAlarmFilters" class="link" hidden>重置筛选</button>
+          <button id="newOrder" hidden><span data-icon="plus"></span>新建工单</button>
         </div>
-        <div id="alarmList"></div>
+        <div id="eventsBoard">
+          <div id="alarmStats"></div>
+          <div class="lookup"><span data-icon="search"></span><input type="search" aria-label="搜索告警" id="alarmSearch" placeholder="搜索告警内容、设备或编号" autocomplete="off"></div>
+          <div class="filters">
+            <select id="level" aria-label="告警级别"><option value="">全部级别</option><option value="3">紧急</option><option value="2">严重</option><option value="1">普通</option></select>
+            <select id="status" aria-label="告警状态"><option value="">全部状态</option><option value="active">未恢复</option><option value="recovered">已恢复</option><option value="manual">人工结束</option></select>
+          </div>
+          <div id="alarmList"></div>
+        </div>
+        <div id="orderBoard" hidden>
+          <div id="orderStats" role="group" aria-label="按状态筛选工单"></div>
+          <div id="orderFilters">
+            <div class="lookup"><span data-icon="search"></span><input type="search" id="orderSearch" aria-label="搜索工单号、标题、设备或负责人" autocomplete="off" placeholder="搜索工单或设备"></div>
+            <button id="orderFilterToggle" aria-expanded="false" aria-controls="orderDevice orderPriority orderTools">筛选</button>
+            <select id="orderDevice" aria-label="工单设备"><option value="">全部设备</option></select>
+            <select id="orderPriority" aria-label="工单优先级"><option value="">全部优先级</option></select>
+          </div>
+          <div class="wo-tools" id="orderTools">
+            <button id="orderUnassigned" aria-pressed="false">未指派</button>
+            <button id="orderClear" class="link" hidden>重置筛选</button>
+            <select id="orderSort" aria-label="工单排序"><option value="recent">最近更新</option><option value="priority">优先级优先</option><option value="oldest">最早创建</option></select>
+          </div>
+          <div id="orderSync"><span id="orderCount" role="status"></span><button class="link" id="orderReload">刷新工单</button></div>
+          <div id="orderList"></div>
+        </div>
       </section>
       <section id="profile" hidden>
         <h2>我的</h2>

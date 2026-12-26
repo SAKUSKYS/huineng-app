@@ -24,6 +24,10 @@ window.tablet = (() => {
   function highlightSelection() {
     const found = docked() && (sheetHistory[0] || selected)
     document.querySelectorAll('#content .row.current').forEach(r=>r.classList.remove('current'))
+    const repair = found?.kind==='newOrder' && $('orderForm')?.elements.device?.value
+    for (const item of $('orderList').querySelectorAll('[data-repair]')) {
+      item.classList.toggle('current',item.dataset.repair===repair)
+    }
     if (found) {
       const match = Array.from($(tab).querySelectorAll('.row')).find(r=>r.dataset[found.kind] === found.id)
       if (match) match.classList.add('current')
@@ -248,5 +252,5 @@ window.tablet = (() => {
     }
     paintData()
   }
-  return {start,reset,update,layoutSheet,docked,deviceLink,spatial}
+  return {start,reset,update,layoutSheet,highlightSelection,docked,deviceLink,spatial}
 })()

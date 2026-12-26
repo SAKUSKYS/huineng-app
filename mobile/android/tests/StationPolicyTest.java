@@ -46,6 +46,25 @@ public final class StationPolicyTest {
         for (String suffix : new String[]{"", "-1", "1&", "../", "1234567891234567"}) {
             expect(false, "GET", "/api/alarm?id=simulation-" + suffix);
         }
+        expect(true, "GET", StationPolicy.ORDERS);
+        for (String path : new String[]{StationPolicy.ORDERS, StationPolicy.ASSIGNMENT,
+                StationPolicy.STATUS, StationPolicy.ORDER_NOTE}) {
+            expect(true, "POST", path);
+            if (!path.equals(StationPolicy.ORDERS)) expect(false, "GET", path);
+            for (String method : new String[]{"PUT", "DELETE", "PATCH", "HEAD", "post"}) expect(false, method, path);
+            for (String suffix : new String[]{"/", "?id=", "/../", "#draft", "?siteId=other"}) {
+                expect(false, "POST", path + suffix);
+                expect(false, "GET", path + suffix);
+            }
+        }
+        for (String id : new String[]{"WO-1", "WO-000012", "WO-123456789012345"}) {
+            expect(true, "GET", StationPolicy.ORDER_DETAIL + id);
+            expect(false, "POST", StationPolicy.ORDER_DETAIL + id);
+        }
+        for (String id : new String[]{"WO-", "wo-1", "WO--1", "WO-12.4", "WO-1234567890123456", "WO-%31",
+                "WO-1&id=WO-2", "WO-1\n", "WO-1/extra", "simulation-1", "1"}) {
+            expect(false, "GET", StationPolicy.ORDER_DETAIL + id);
+        }
         expect(true, "GET", StationPolicy.CONTROL);
         expect(true, "POST", StationPolicy.CONTROL);
         expect(true, "POST", StationPolicy.SECURITY);
@@ -55,6 +74,6 @@ public final class StationPolicyTest {
             expect(true, "POST", "/api/session/" + part);
             expect(false, "GET", "/api/session/" + part);
         }
-        System.out.println("History path and method checks passed.");
+        System.out.println("History, work order path and method checks passed.");
     }
 }

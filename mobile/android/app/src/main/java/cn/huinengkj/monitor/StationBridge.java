@@ -21,6 +21,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.Arrays;
 import java.util.Base64;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -89,6 +90,9 @@ public final class StationBridge {
         Set<String> visiblePoints;
         boolean simulation;
         boolean manageAlarms;
+        boolean viewOrders, manageOrders, viewAlarms;
+        final Set<String> orderDevices = new HashSet<>();
+        final Map<String, Long> revisions = new HashMap<>();
         boolean model;
         boolean viewDevices, controlDevices;
         long pendingId = -1;
@@ -262,11 +266,27 @@ public final class StationBridge {
                 && s.origin.matches("http://(?:127[.]0[.]0[.]1|localhost|10[.]0[.]2[.]2):[0-9]+");
     }
 
+    private static boolean currentStation(JSONObject user) {
+        if (user.optBoolean("administrator") || !user.has("siteScope") || "all".equals(user.opt("siteScope"))) return true;
+        JSONArray sites = user.optJSONArray("siteScope");
+        if (sites != null) {
+            for (int i = 0; i < sites.length(); i++)
+                if ("@current-station".equals(sites.optString(i))) return true;
+        }
+        return false;
+    }
+
     private boolean mayAct(Session s, String path, JSONObject body) {
         if (!s.verified || s.favoritesKey == null || s.changing || s.pendingId >= 0) return false;
         if (switchRoute(path)) {
             return body != null && s.visiblePoints != null && s.visiblePoints.contains(body.optString("pointId"))
                     && (s.controlDevices || preview(s)) && (!SECURITY.equals(path) || s.csrf != null);
+        }
+        if (orderWrite(path)) {
+            if (body == null || !(s.manageOrders || preview(s))) return false;
+            if (!ORDERS.equals(path)) return s.revisions.containsKey(body.optString("id"));
+            if (body.has("alarmId")) return s.viewAlarms && s.alarmIds.contains(body.optString("alarmId"));
+            return s.orderDevices.contains(body.optString("device"));
         }
         return alarmWrite(path) && (s.manageAlarms || preview(s)) && body != null
                 && s.alarmIds.contains(body.optString("id"));
@@ -306,7 +326,12 @@ public final class StationBridge {
                 reply(id, 403, error("本站未开放本机开关操作。"));
                 return;
             }
-            boolean operation = alarmWrite(path) || (switchRoute(path) && "POST".equals(method));
+            boolean orderPost = orderWrite(path) && "POST".equals(method);
+            if (path.startsWith(ORDERS) && (!previous.verified || previous.favoritesKey == null || !previous.viewOrders)) {
+                reply(id, 403, error("当前账号无权查看本站工单。"));
+                return;
+            }
+            boolean operation = alarmWrite(path) || orderPost || (switchRoute(path) && "POST".equals(method));
             if (operation && !mayAct(previous, path, req.optJSONObject("body"))) {
                 reply(id, 403, error("请核对操作权限和最新记录，或等待当前请求完成。"));
                 return;
@@ -315,7 +340,16 @@ public final class StationBridge {
                 reply(id, 403, error("请刷新告警列表。"));
                 return;
             }
-            byte[] payload = payload(path, req);
+            byte[] payload;
+            if (orderPost) {
+                JSONObject body = req.getJSONObject("body");
+                validateOrder(path, body);
+                if (!ORDERS.equals(path) && previous.revisions.get(body.getString("id")) != body.getLong("revision")) {
+                    reply(id, 409, error("工单已更新，请刷新后核对。"));
+                    return;
+                }
+                payload = body.toString().getBytes(StandardCharsets.UTF_8);
+            } else payload = payload(path, req);
             if (operation) previous.pendingId = id;
             else if (payload != null) {
                 stopAlerts();
@@ -338,6 +372,66 @@ public final class StationBridge {
         } catch (IllegalArgumentException | JSONException badInput) {
             if (id >= 0) fail(id, "请检查站点地址、请求路径和参数。");
         }
+    }
+
+    private static String orderText(JSONObject body, String key, int limit, boolean required) throws JSONException {
+        Object raw = body.get(key);
+        if (!(raw instanceof String)) throw new IllegalArgumentException();
+        String value = (String) raw;
+        if (value.codePointCount(0, value.length()) > limit
+                || (required && value.matches("[\\s\\p{Z}]*"))) throw new IllegalArgumentException();
+        return value;
+    }
+
+    private static long revision(JSONObject order) throws JSONException {
+        Object version = order.get("revision");
+        if (!(version instanceof Integer || version instanceof Long)
+                || order.getLong("revision") <= 0 || order.getLong("revision") > 9007199254740991L)
+            throw new IllegalArgumentException();
+        return order.getLong("revision");
+    }
+
+    private static void validateOrder(String path, JSONObject body) throws JSONException {
+        boolean create = ORDERS.equals(path);
+        if (!create) {
+            if (!ORDER_ID.matcher(orderText(body, "id", 18, true)).matches()) throw new IllegalArgumentException();
+            revision(body);
+        }
+        if (create || ASSIGNMENT.equals(path)) {
+            if (!create || body.has("assignee")) orderText(body, "assignee", 60, false);
+            if ((!create || body.has("priority"))
+                    && !orderText(body, "priority", 6, true).matches("low|normal|high|urgent"))
+                throw new IllegalArgumentException();
+        }
+        int fields;
+        if (create) {
+            fields = 3 + (body.has("assignee") ? 1 : 0) + (body.has("priority") ? 1 : 0);
+            orderText(body, "title", 100, true);
+            orderText(body, "description", 1000, true);
+            if (body.has("alarmId")) {
+                if (!ALARM_ID.matcher(orderText(body, "alarmId", 26, true)).matches()) throw new IllegalArgumentException();
+            } else orderText(body, "device", 100, true);
+        } else if (ASSIGNMENT.equals(path)) {
+            fields = 4;
+        } else if (STATUS.equals(path)) {
+            String status = orderText(body, "status", 11, true);
+            fields = 3;
+            if ("completed".equals(status)) {
+                fields++;
+                orderText(body, "completion", 1000, true);
+            } else if (!"in_progress".equals(status)) throw new IllegalArgumentException();
+        } else {
+            fields = 3;
+            orderText(body, "message", 1000, true);
+        }
+        if (body.length() != fields) throw new IllegalArgumentException();
+    }
+
+    // Session-local only. An older concurrent list response must not roll back a saved revision.
+    private static void rememberOrder(Session session, JSONObject order) throws JSONException {
+        String code = orderText(order, "id", 18, true);
+        if (!ORDER_ID.matcher(code).matches()) throw new JSONException("order");
+        session.revisions.merge(code, revision(order), Math::max);
     }
 
     private static byte[] payload(String path, JSONObject req) throws JSONException {
@@ -385,7 +479,8 @@ public final class StationBridge {
             conn.setRequestProperty("Origin", ticket.origin);
             conn.setRequestProperty("Accept", "application/json");
             conn.setRequestProperty("Cache-Control", "no-store");
-            if (switchRoute(path) || (alarmWrite(path) && preview(previous))) conn.setRequestProperty("X-Role", "operator");
+            if (switchRoute(path) || (payload != null && (alarmWrite(path) || orderWrite(path)) && preview(previous)))
+                conn.setRequestProperty("X-Role", "operator");
             if (previous.cookie != null) conn.setRequestProperty("Cookie", previous.cookie);
             if (payload != null) {
                 if (previous.csrf != null) conn.setRequestProperty("X-CSRF-Token", previous.csrf);
@@ -450,13 +545,20 @@ public final class StationBridge {
                         if (next != ticket) stopAlerts();
                         next.verified = true;
                         next.favoritesKey = favoritesKey(next.origin, data);
-                        next.manageAlarms = false;
+                        next.manageAlarms = next.manageOrders = false;
+                        next.viewOrders = next.viewAlarms = "demo".equals(data.optString("mode"));
+                        next.orderDevices.clear();
+                        next.revisions.clear();
                         next.simulation = next.model = next.viewDevices = next.controlDevices = false;
                         next.alarmIds.clear();
                         JSONObject user = data.optJSONObject("user");
                         JSONArray permissions = user == null ? null : user.optJSONArray("permissions");
-                        if (next.csrf != null && permissions != null && !user.optBoolean("sso")) {
+                        if (next.csrf != null && permissions != null) {
                             for (int i = 0; i < permissions.length(); i++) {
+                                if ("workorders.view".equals(permissions.optString(i))) next.viewOrders = currentStation(user);
+                                if ("alarms.view".equals(permissions.optString(i))) next.viewAlarms = true;
+                                if (user.optBoolean("sso")) continue;
+                                if ("workorders.manage".equals(permissions.optString(i))) next.manageOrders = true;
                                 if ("alarms.manage".equals(permissions.optString(i))) next.manageAlarms = true;
                                 if ("devices.view".equals(permissions.optString(i))) next.viewDevices = true;
                                 if ("devices.control".equals(permissions.optString(i))) next.controlDevices = true;
@@ -470,6 +572,28 @@ public final class StationBridge {
                         next.model = next.simulation && link != null && "simulation".equals(link.optString("mode"))
                                 && !link.optString("gatewayId").isEmpty()
                                 && (link.optJSONArray("channels") == null || link.getJSONArray("channels").length() == 0);
+                    } else if (path.startsWith(ORDERS)) {
+                        if (status == 403) {
+                            next.orderDevices.clear();
+                            next.revisions.clear();
+                        } else if (status == 200 && ORDERS.equals(path) && payload == null) {
+                            next.orderDevices.clear();
+                            JSONArray orders = data.getJSONArray("orders");
+                            JSONArray devices = data.getJSONArray("devices");
+                            for (int i = 0; i < orders.length(); i++) rememberOrder(next, orders.getJSONObject(i));
+                            for (int i = 0; i < devices.length(); i++) {
+                                if (devices.get(i) instanceof String) next.orderDevices.add(devices.getString(i));
+                            }
+                        } else if (status == 200 || status == 201) {
+                            if (path.startsWith(ORDER_DETAIL)) {
+                                // The server returns zero-padded codes even for a short lookup such as WO-1.
+                                String code = data.optString("id");
+                                if (!ORDER_ID.matcher(code).matches() || Long.parseLong(code.substring(3))
+                                        != Long.parseLong(path.substring(ORDER_DETAIL.length() + 3)))
+                                    throw new JSONException("order");
+                            }
+                            rememberOrder(next, data);
+                        }
                     } else if (ALARMS.equals(path)) {
                         if (status >= 400 && status < 500) stopAlerts();
                         next.alarmIds.clear();

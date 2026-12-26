@@ -193,7 +193,13 @@ function overview() {
   window.stationHome.gatewayHealth()
   const recent = $('alarmPreview')
   recent.textContent = ''
-  recent.append(title(active.length ? '未恢复告警' : '近期告警','alarms'),
+  const heading = title(active.length ? '未恢复告警' : '近期告警','alarms')
+  if (window.workOrders.canRead()) {
+    const link = button('link wo-entry','工单',()=>window.workOrders.open())
+    link.prepend(icon('orders'))
+    heading.insertBefore(link,heading.lastChild)
+  }
+  recent.append(heading,
     list((active.length ? active : events()).slice(0,3),alarmRow,alarmFeed.data ? '暂无告警记录' : '暂无告警数据'))
   root.classList.toggle('has-alerts',!!active.length)
 }
@@ -351,6 +357,7 @@ function detailDevice(panel,name) {
   }
   window.tablet.deviceLink(summary,rows)
   window.switchPanel.link(summary,rows)
+  if (window.workOrders.canRead()) summary.append(relation('deviceOrders','设备工单',() => window.workOrders.open(name)))
   const tabs = el('div','device-tabs')
   for (const [label,mode] of [['测点 '+rows.length,'points'],['历史趋势','trend'],['告警 '+(alarmFeed.data ? related.length : '—'),'alarms']]) {
     const b = button('',label,() => { selected.mode=mode; details() })
@@ -431,7 +438,7 @@ function detailAlarm(panel,a) {
   panel.append(el('strong','',a.message),fields([
     ['设备',a.device],['告警级别',levels[a.level]],['状态',states[stateOf(a)]],
     ['开始时间',date(a.start,true)],['结束时间',date(a.end,true)],
-    ['确认时间',date(a.acknowledgedAt,true)],['关联测点',a.pointId],['告警编号',a.id],
+    ['确认时间',date(a.acknowledgedAt,true)],['关联测点',a.pointId],['告警编号',alarmNumber(a.id)],
   ]))
   const point = a.pointId && pointById(a.pointId)
   const device = point && point.device || a.device
@@ -471,6 +478,11 @@ function details() {
     root.append(block('detailInfo'))
   }
   const panel = $('detailInfo')
+  if (selected.kind === 'order' || selected.kind === 'newOrder') {
+    $('detailTitle').textContent = selected.kind === 'order' ? '工单详情' : '新建工单'
+    window.orderEditor.mount(panel,selected)
+    return
+  }
   if (selected.kind === 'connection') {
     window.linkMonitor.render(panel)
     restoreScroll()
@@ -511,6 +523,7 @@ function profile() {
   ]))
   if (!sample) group.append(window.linkMonitor.summary())
   root.append(group)
+  if (window.workOrders.canRead()) root.append(relation('accountOrders','工单中心',() => window.workOrders.open()))
   const link = gateway()
   if (link.gatewayId || (link.channels && link.channels.length)) {
     const channels = link.channels && link.channels.length ? link.channels : [link]

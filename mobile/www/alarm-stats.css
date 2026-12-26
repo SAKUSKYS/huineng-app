@@ -48,7 +48,7 @@
 }
 /* When the device sheet docks the available width changes without a viewport resize. */
 @media(min-width:811px) {
-  .tablet:not(.docked) #alarms:has(#alarmStats:not(:empty)) {
+  .tablet:not(.docked) #alarms:has(#eventsBoard:not([hidden]) #alarmStats:not(:empty)) {
     display:grid;
     column-gap:16px;
     grid-template-columns:clamp(292px,29%,410px) minmax(0,1fr);
@@ -57,16 +57,16 @@
   }
   .tablet:not(.docked) #alarms .points-title { grid-column:1/-1 }
   .tablet:not(.docked) #alarmStats { grid-column:1; grid-row:2/-1; margin:0 }
-  .tablet:not(.docked) #alarms :is(.filters,.lookup,#alarmList) { grid-column:2; min-width:0 }
+  .tablet:not(.docked) #eventsBoard :is(.filters,.lookup,#alarmList) { grid-column:2; min-width:0 }
 }
 @media(min-width:1120px) {
-  .wide:not(.docked) #alarms:has(#alarmStats:not(:empty)) {
+  .wide:not(.docked) #alarms:has(#eventsBoard:not([hidden]) #alarmStats:not(:empty)) {
     grid-template-columns:clamp(310px,29%,410px) minmax(0,1fr) minmax(270px,31%);
     grid-template-rows:auto 44px auto;
   }
-  .wide:not(.docked) #alarms:has(#alarmStats:not(:empty)) .filters { grid-column:3; grid-row:2 }
-  .wide:not(.docked) #alarms:has(#alarmStats:not(:empty)) #alarmList { grid-column:2/-1 }
-  .wide:not(.docked) #alarms:has(#alarmStats:not(:empty)) .lookup { margin:0 }
+  .wide:not(.docked) #alarms:has(#eventsBoard:not([hidden]) #alarmStats:not(:empty)) .filters { grid-column:3; grid-row:2 }
+  .wide:not(.docked) #alarms:has(#eventsBoard:not([hidden]) #alarmStats:not(:empty)) #alarmList { grid-column:2/-1 }
+  .wide:not(.docked) #alarms:has(#eventsBoard:not([hidden]) #alarmStats:not(:empty)) .lookup { margin:0 }
 }
 /* Reflow the filters above docked records without losing the expanded state. */
 .docked #alarmStats .stat-grid .stat-choice {
