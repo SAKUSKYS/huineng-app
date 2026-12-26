@@ -1,0 +1,87 @@
+#deviceModes { display:flex; align-items:center; background:var(--surface); padding:3px; border-radius:11px }
+#deviceModes button { display:flex; align-items:center; gap:6px; min-height:38px; border-radius:8px; padding:0 12px; color:var(--muted); font-size:14px }
+#deviceModes button[aria-pressed=true] { background:#204a76; color:var(--ink) }
+#deviceModes svg { width:16px; height:16px }
+.wide #devices:has(#powerMapPanel:not([hidden]))>.points-title { grid-column:1/-1 }
+@media(prefers-reduced-motion:no-preference) {
+  #deviceModes button { transition:background-color .18s,color .18s }
+  #powerMapPanel:not([hidden]) { animation:hn-fade .23s ease-out }
+}
+#powerMapPanel { grid-column:1/-1; min-width:0; container-type:inline-size; --wire:#7bc5ff }
+.pm-board,.pm-converter {
+  background:radial-gradient(circle,#7cadd81b 1px,transparent 1.2px) 0 0/16px 16px,linear-gradient(#13293f,#0e2034);
+  border:1px solid var(--rule); border-radius:15px; color:var(--ink); padding:12px 8px 15px;
+}
+.pm-board { --tap:50%; position:relative; padding-top:50px }
+.pm-board.pm-linked { --tap:62.5% }
+.pm-high { --wire:#ffbf71 }
+.pm-info { text-align:center; color:var(--muted); margin:12px 0; font-size:12px }
+.pm-info.warn { color:var(--alarm) }
+.pm-tools { position:absolute; right:6px; top:0; display:flex }
+.pm-tools button { padding:0 10px; font-size:13px; color:var(--muted); position:relative }
+.pm-tools button[aria-pressed=true] { color:var(--ink); font-weight:600 }
+.pm-tools button[aria-pressed=true]::after { content:""; position:absolute; bottom:3px; left:14px; right:14px; height:2px; background:var(--accent) }
+.pm-title { display:block; color:var(--wire); font-size:13px; height:28px; padding-left:5px; pointer-events:none }
+.pm-title.pm-high { position:absolute; top:13px }
+.pm-main+.pm-title { margin-top:-28px }
+.pm-bus { display:flex; border-top:3px solid var(--wire); padding:0; color:var(--wire) }
+.pm-symbol { width:40px; height:60px; display:block; overflow:visible; stroke:var(--wire); stroke-width:2; stroke-linecap:round; fill:none }
+.pm-symbol .pm-high { stroke:var(--wire) }
+.pm-dot,.pm-closed { fill:var(--wire) }
+.pm-open,.pm-closed,.pm-unknown { display:none }
+[data-state="合闸"] .pm-closed,[data-state="分闸"] .pm-open,[data-state="未知"] .pm-unknown { display:block }
+.pm-unknown { stroke:var(--muted) }
+.pm-branch { color:var(--ink); flex:1; display:flex; flex-direction:column; align-items:center; border-radius:0 0 8px 8px; padding-bottom:6px }
+.pm-branch .pm-symbol { margin:-3px auto 5px }
+.pm-branch strong,.pm-heading strong { font-size:13px; max-width:100%; line-height:1.8 }
+.pm-code { font-size:11px; color:var(--wire); letter-spacing:.05em }
+.pm-reading { display:block; font-size:15px; max-width:100%; line-height:1.55 }
+.pm-reading b { font-weight:600 }
+.pm-reading small { font-size:11px; margin-left:2px }
+.pm-state,.pm-pt { font-size:12px; color:var(--muted) }
+[data-state="合闸"] .pm-state { color:var(--ok) }
+[data-state="未知"] .pm-state,.pm-state.warn { color:var(--alarm) }
+.pm-invalid { color:var(--muted) }
+.pm-transformer,.pm-main { width:100%; display:grid; grid-template-columns:calc(var(--tap) - 20px) 40px minmax(0,1fr); align-items:center }
+.pm-transformer strong { text-align:right; padding-right:14px; font-size:13px }
+.pm-main { padding-bottom:28px; position:relative; border-radius:8px }
+.pm-main::after { content:""; position:absolute; left:var(--tap); bottom:0; width:2px; height:28px; transform:translateX(-50%); background:var(--wire) }
+.pm-main .pm-dot { transform:translateY(28px) }
+.pm-heading { display:flex; align-items:center; flex-wrap:wrap; gap:2px 7px; justify-content:flex-end; padding-right:6px }
+.pm-values { text-align:left; padding-left:4px }
+.pm-values .pm-reading+.pm-reading { font-size:13px }
+.pm-values .pm-reading+.pm-reading:not(.warn) { color:var(--muted) }
+.pm-branch[aria-current],.pm-main[aria-current],.pm-converter[aria-current] { box-shadow:inset 0 0 0 1px var(--wire),inset 0 0 40px #4085c944 }
+.pm-grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(390px,100%),1fr)); gap:14px }
+.pm-converter { padding:14px; --wire:#5fa9e6 }
+.pm-head,.pm-foot,.pm-path { display:flex; align-items:center; gap:8px }
+.pm-head strong { text-align:left; margin-right:auto }
+.pm-head svg { color:var(--wire) }
+.pm-head svg:last-child { width:15px }
+.pm-mode { color:var(--ok); font-size:13px; white-space:nowrap }
+.pm-path { margin:24px 0; justify-content:center; gap:0; --wire:#7895b4 }
+.pm-path[data-flow="forward"] { --wire:var(--ok) }
+.pm-path[data-flow="reverse"] { --wire:var(--alarm) }
+.pm-path>span { width:34%; min-width:0 }
+.pm-path .pm-reading:last-child { font-size:13px }
+.pm-path i { position:relative; flex:1; height:2px; background:var(--wire) }
+.pm-path:not([data-flow=""]) i::after { content:""; position:absolute; left:50%; top:50%; width:7px; height:7px; border:solid var(--wire); border-width:2px 2px 0 0; transform:translate(-50%,-50%) rotate(45deg) }
+.pm-path[data-flow="reverse"] i::after { transform:translate(-50%,-50%) rotate(-135deg) }
+.pm-foot { justify-content:space-between; flex-wrap:wrap; border-top:1px solid var(--rule); padding-top:12px }
+.pm-foot .pm-reading,.pm-foot .pm-reading b { font-size:13px; font-weight:400 }
+@container (min-width:480px) {
+  .pm-board,.pm-converter { padding-inline:20px }
+  .pm-title,.pm-branch strong,.pm-heading strong,.pm-transformer strong,.pm-tools button { font-size:15px }
+  .pm-code,.pm-state,.pm-pt,.pm-reading small,.pm-info { font-size:13px }
+  .pm-reading { font-size:19px }
+  .pm-tools { right:12px }
+  .pm-tools button { padding-inline:18px }
+  .pm-values { padding-left:14px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .pm-board,.pm-converter { animation:hn-fade .25s ease-out }
+  .pm-tools button,.pm-branch,.pm-main,.pm-converter { transition:box-shadow .18s,background-color .18s,color .18s }
+  .pm-tools button[aria-pressed=true]::after { animation:hn-grow .2s ease-out }
+  .pm-path i { transition:background-color .24s }
+  .pm-board button:active,.pm-converter:active { box-shadow:inset 0 0 0 160px #488bcd38 }
+}

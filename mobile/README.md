@@ -1,6 +1,6 @@
 # 汇能智能 Android 客户端
 
-0.6.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
+0.7.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
 
 ## 首次使用
 
@@ -16,6 +16,13 @@
 - 常规手机窗口使用竖屏。平板可随系统旋转。屏幕短边和当前窗口宽度均达到 600 CSS 像素时显示三维看板，窗口宽度达到 960 CSS 像素时，设备、测点和告警列表可与详情并排查看。
 - 在概览点模型、标注或底部设备名，镜头会移至设备。选中配电柜后点柜上的仪表可放大，再点设备可退出特写。单指旋转、双指缩放，点「回到全景」复位。
 - 从「设备」进入详情，点「三维定位」可直接查看对应设备和实时读数。三维页按站点加载配电、光伏或储能模型。未匹配模型的测点仍可在测点页查看。
+
+## 设备与电气监测
+
+- 进入「设备」，可按名称、编号或网关筛选。配电站可切换到「一次图」，光伏和储能站可切换到「功率流」。点设备查看读数和历史趋势。图中的开关位置来自站点回读。
+- 在设备详情选择「历史趋势」及测点，展开「采样明细」可逐条核对读数。点峰值或谷值可定位对应时刻。补传标记由服务端提供，查询起止时间的空占位不计为缺测。
+- 进入「分析 → 电能质量」，选择设备及指标查看趋势，并在「支路对比」中切换回路。电压和电流谐波畸变率、不平衡度、频率及功率因数按站点实际测点展示。
+- 在「我的 → 连接诊断」切换网关，核对上报与接收时间、采样间隔、超时和关联设备。最近请求记录用于排查本次会话的接口响应。
 
 ## 告警与开关操作
 
@@ -88,12 +95,14 @@ Windows PowerShell 5.1 或 PowerShell 7，JDK 17 或更高。脚本可使用 And
 .\mobile\android\build-debug.ps1 -VerifyOnly
 # 生成不含员工信息的站点码。将示例域名改为客户实际域名
 .\mobile\android\create-station-qr.ps1 -Name "一号配电房" -Origin "https://station.example.com" -OutFile ".\station.png"
-# 依赖平台项目的 playwright-core 和本机 Edge
+# 依赖 npm ci 安装的 playwright-core 和本机 Edge
 node mobile/test-ui.mjs
 node mobile/test-ui.mjs --live
 node mobile/test-tablet.mjs
 node mobile/test-alarm-log.mjs
 node mobile/test-switch.mjs
+node mobile/test-electrical.mjs
+node mobile/test-history-list.mjs
 # 桥接测试另需完整联调目录，或同级的 huineng-platform 和 huineng-edge
 python -I -B -X utf8 mobile/android/tests/check_bridge.py --live
 ```

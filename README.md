@@ -1,6 +1,6 @@
 # 汇能智能 · 移动客户端
 
-Android 手机与平板共用一个安装包。客户端直连项目 API。手机可查看设备、测点、历史曲线和告警，平板增加三维看板与宽屏分栏。
+Android 手机与平板共用一个安装包。客户端直连项目 API。手机和平板均可查看配电一次图、光储功率流、电能质量、历史采样和告警，平板另有三维看板与宽屏分栏。
 
 [使用手册](mobile/README.md) · [项目服务](https://github.com/SAKUSKYS/huineng-platform/tree/dev) · [三维模型](https://github.com/SAKUSKYS/huineng-models/tree/dev) · [开发日志](https://github.com/SAKUSKYS/huineng-docs/blob/dev/docs/开发日志.md)
 
@@ -28,7 +28,7 @@ npm run prepare:3d
 | [mobile/twin](mobile/twin) | 三维场景、触摸操作和仪表镜头 |
 | [mobile/prepare-twin.mjs](mobile/prepare-twin.mjs) | 平台和模型仓依赖版本 |
 
-`npm test` 使用本机 Edge 测试 UI、平板 WebGL、告警和开关交互。涉及实际 API 的测试及站点要求见[使用手册](mobile/README.md#构建与站点码)。
+`npm test` 使用本机 Edge 测试手机和平板布局、WebGL、电气监测、采样明细、告警和开关交互。涉及实际 API 的测试及站点要求见[使用手册](mobile/README.md#构建与站点码)。
 
 客户端早期开发记录从 [huineng-platform 的移动端目录](https://github.com/SAKUSKYS/huineng-platform/tree/44e8564ff816bc118616fbff0587f8133cdbe1b4/mobile) 按路径提取，原提交仍可查阅。后续客户端开发在本仓库的 `dev` 分支进行。
 

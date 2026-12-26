@@ -253,6 +253,8 @@ function task(value) {
 }
 function clear(resetNative = true) {
   window.linkMonitor.reset()
+  window.powerMap.reset()
+  deviceDiagram = false
   window.tablet.reset()
   window.switchPanel.reset()
   epoch++
@@ -501,6 +503,7 @@ function reading(point) {
 }
 function valueOf(point) {
   const v = reading(point).value
+  if (point.id.endsWith('.s') && (v === 0 || v === 1)) return v ? '合闸' : '分闸'
   return Number.isFinite(v) ? String(v) : '—'
 }
 function scheduleExpiry() {
@@ -685,7 +688,8 @@ function resetAnalysis(clearMode = false) {
   window.monitorCompare.reset()
   window.powerProfile.reset()
   window.phasePanel.reset()
-  for (const id of ['powerPanel','comparePanel','phasePanel','analysisEmpty']) $(id).textContent = ''
+  window.powerQuality.reset()
+  for (const id of ['powerPanel','comparePanel','phasePanel','qualityPanel','analysisEmpty']) $(id).textContent = ''
   if (clearMode) {
     analysisMode = 'power'
     comparePrimary = ''
@@ -705,7 +709,7 @@ function analysis() {
   const points = allPoints()
   const first = primaryPoint(points)
   const power = points.some(p => p.unit === 'kW')
-  const modes = {power,compare:true,phase:window.phasePanel.available(points)}
+  const modes = {power,compare:true,phase:window.phasePanel.available(points),quality:window.powerQuality.available(points)}
   if (!modes[analysisMode]) {
     resetAnalysis()
     analysisMode = power ? 'power' : 'compare'
@@ -724,6 +728,7 @@ function analysis() {
     window.monitorCompare.reset()
     window.powerProfile.reset()
     window.phasePanel.reset()
+    window.powerQuality.reset()
     return
   }
   const version = epoch
@@ -737,7 +742,8 @@ function analysis() {
     },
     openPoint:(id,item)=>openSheet('point',id,item),
   }
-  if (analysisMode === 'phase') window.phasePanel.mount($('phasePanel'),opts)
+  if (analysisMode === 'quality') window.powerQuality.render($('qualityPanel'))
+  else if (analysisMode === 'phase') window.phasePanel.mount($('phasePanel'),opts)
   else if (analysisMode === 'compare') window.monitorCompare.mount($('comparePanel'),opts)
   else window.powerProfile.mount($('powerPanel'),opts)
 }
@@ -771,7 +777,10 @@ function switchTab(next, reset = false) {
   if (tab === 'analysis' && next !== tab) resetAnalysis()
   tab = next
   limit = 60
-  if (reset && tab === 'devices') $('deviceSearch').value = ''
+  if (reset && tab === 'devices') {
+    deviceDiagram = false
+    $('deviceSearch').value = ''
+  }
   if (reset && tab === 'points') {
     $('device').value = $('search').value = $('quality').value = ''
     $('onlyFavorites').setAttribute('aria-pressed','false')
@@ -795,6 +804,7 @@ $('deviceSearch').oninput = $('alarmSearch').oninput = $('search').oninput = fil
 $('device').onchange = $('quality').onchange = $('level').onchange = $('status').onchange = filter
 window.onHuinengBack = () => {
   if (selected) detailBack()
+  else if (feed && tab === 'devices' && deviceDiagram) setDeviceView(false)
   else if (feed && tab !== 'overview') switchTab('overview')
   else if (!feed && !$('directory').hidden) directory(false)
   else if (!feed && !$('confirmBox').hidden) $('confirmBox').hidden = true
@@ -805,6 +815,7 @@ window.onHuinengBack = () => {
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && window.onHuinengBack()) e.preventDefault()
 })
+bindDeviceViews()
 window.tablet.start()
 if (binding) {
   chosen = binding

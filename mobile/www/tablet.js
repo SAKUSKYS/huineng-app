@@ -165,8 +165,15 @@ window.tablet = (() => {
     recent.append(el('h3','','未恢复告警 · '+active.length))
     for (const alarm of active.slice(0,4)) recent.append(alarmRow(alarm))
     const readings = el('div','tw-readings')
-    readings.append(el('h3','','实时测点 · '+points.length))
     const visible = rows.length ? rows : Array.from(groups.values()).map(primaryPoint)
+    const bar = el('div','line')
+    bar.append(el('h3','',(rows.length ? '实时测点 · ' : '设备主测点 · ')+visible.length))
+    if (!rows.length) {
+      const more = button('link','全部 '+points.length,()=>switchTab('points',true))
+      more.append(icon('next'))
+      bar.append(more)
+    }
+    readings.append(bar)
     for (const p of visible) readings.append(pointRow(p,''))
     aside.replaceChildren(head,info,recent,readings)
     aside.scrollTop = scroll

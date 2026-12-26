@@ -218,6 +218,16 @@ function groupRow([name,rows]) {
   highlight(label,name,$('deviceSearch').value.trim().toLowerCase())
   const subtitle = el('small')
   subtitle.append(el('span',state.cls,state.label),' · '+state.count+'/'+rows.length+' 有效')
+  const query = $('deviceSearch').value.trim().toLowerCase()
+  if (query && !name.toLowerCase().includes(query)) {
+    const tags = new Set(rows.flatMap(p=>[p.id.split('.')[0],p.gatewayId || gateway().gatewayId]).filter(Boolean))
+    const extra = Array.from(tags).filter(s=>s.toLowerCase().includes(query))
+    if (extra.length) {
+      const content = el('span')
+      highlight(content,extra.join(' · '),query)
+      subtitle.append(' · ',content)
+    }
+  }
   head.append(label,subtitle)
   const point = primaryPoint(rows)
   row.append(deviceIcon(rows),head)
@@ -225,11 +235,35 @@ function groupRow([name,rows]) {
   row.append(icon('next'))
   return row
 }
+let deviceDiagram = false
+function setDeviceView(diagram) {
+  if (selected) closeSheet()
+  deviceDiagram = diagram
+  filter()
+}
+function bindDeviceViews() {
+  $('deviceRowsView').onclick = () => setDeviceView(false)
+  $('deviceDiagramView').onclick = () => setDeviceView(true)
+}
 function devicesView() {
+  const dist = !!pointById('in1.p')
+  const supported = dist || !!pointById('pv1.p') || !!pointById('ess1.p')
+  if (!supported) deviceDiagram = false
+  $('deviceModes').hidden = !supported
+  $('mapCaption').textContent = dist ? '一次图' : '功率流'
+  $('deviceDiagramView').setAttribute('aria-pressed',String(deviceDiagram))
+  $('deviceRowsView').setAttribute('aria-pressed',String(!deviceDiagram))
+  $('deviceList').hidden = $('deviceSearch').parentElement.hidden = deviceDiagram
+  $('powerMapPanel').hidden = !deviceDiagram
+  if (deviceDiagram) {
+    window.powerMap.render($('powerMapPanel'))
+    return
+  }
   const devices = deviceRows()
   const term = $('deviceSearch').value.toLowerCase().trim()
   const rows = Array.from(devices.entries()).filter(([name,items]) =>
-    name.toLowerCase().includes(term) || items.some(p=>String(p.gatewayId || gateway().gatewayId || '').toLowerCase().includes(term)))
+    name.toLowerCase().includes(term) || items.some(p=>p.id.split('.')[0].toLowerCase().includes(term) ||
+      String(p.gatewayId || gateway().gatewayId || '').toLowerCase().includes(term)))
   const root = $('deviceList')
   root.textContent = ''
   const complete = rows.filter(([,items])=>items.every(p=>!reason(p))).length
@@ -298,12 +332,16 @@ function detailDevice(panel,name) {
   const point = primaryPoint(rows)
   const previous = panel.querySelector('#deviceHistory')
   panel.replaceChildren(head)
-  const gateways = new Set(rows.map(p=>p.gatewayId || gateway().gatewayId).filter(Boolean))
+  const gateways = new Set(rows.map(p=>p.gatewayId || channelFor(p,gateway()).gatewayId).filter(Boolean))
   const info = []
-  if (gateways.size) info.push(['网关',Array.from(gateways).join('、')])
+  if (gateways.size>1) info.push(['网关',Array.from(gateways).join('、')])
   const times = rows.map(p=>reading(p).time).filter(t=>Number.isFinite(t))
   if (times.length) info.push(['最近采样',date(times.reduce((a,b)=>Math.max(a,b)),true)])
   panel.append(fields(info))
+  if (gateways.size===1) {
+    const [id] = gateways
+    panel.append(relation('deviceGateway','采集网关 · '+id,()=>window.linkMonitor.open(id)))
+  }
   window.tablet.deviceLink(panel,rows)
   window.switchPanel.link(panel,rows)
   const tabs = el('div','device-tabs')
@@ -360,7 +398,7 @@ function detailPoint(panel,p) {
   summary.append(el('h3','',p.device || p.name),pointValue(p,'meter-value'))
   info.append(fields([
     ['测点名称',p.name],['测点编号',p.id],['采集状态',state],
-    ['采样时间',date(reading(p).time,true)],['网关',p.gatewayId || gateway().gatewayId],
+    ['采样时间',date(reading(p).time,true)],['网关',p.gatewayId || channelFor(p,gateway()).gatewayId],
   ]))
   if (!p.id.endsWith('.s') && allPoints().some(other => other.id !== p.id && !other.id.endsWith('.s') && other.unit === p.unit)) {
     info.append(relation('comparePoint','曲线对比',() => {

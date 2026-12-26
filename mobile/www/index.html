@@ -33,6 +33,10 @@
   <script defer src="tablet.js"></script>
   <link rel="stylesheet" href="link-monitor.css">
   <script defer src="link-monitor.js"></script>
+  <link rel="stylesheet" href="power-map.css">
+  <script defer src="power-map.js"></script>
+  <link rel="stylesheet" href="power-quality.css">
+  <script defer src="power-quality.js"></script>
   <script defer src="app.js"></script>
 </head>
 <body>
@@ -114,9 +118,16 @@
         <aside id="modelInspector"></aside>
       </section>
       <section id="devices" hidden>
-        <h2>设备</h2>
-        <div class="lookup"><span data-icon="search"></span><input type="search" id="deviceSearch" aria-label="搜索设备" placeholder="搜索设备或网关" autocomplete="off"></div>
+        <div class="points-title">
+          <h2>设备</h2>
+          <div id="deviceModes" role="group" aria-label="设备视图" hidden>
+            <button id="deviceRowsView" aria-pressed="true"><span data-icon="cabinet"></span>列表</button>
+            <button id="deviceDiagramView" aria-pressed="false"><span data-icon="circuit"></span><span id="mapCaption">一次图</span></button>
+          </div>
+        </div>
+        <div class="lookup"><span data-icon="search"></span><input type="search" id="deviceSearch" aria-label="搜索设备" placeholder="搜索设备、编号或网关" autocomplete="off"></div>
         <div id="deviceList"></div>
+        <div id="powerMapPanel" hidden></div>
       </section>
       <section id="points" hidden>
         <div class="points-title">
@@ -136,11 +147,13 @@
           <button data-mode="power">负荷分析</button>
           <button data-mode="compare">曲线对比</button>
           <button data-mode="phase">三相参数</button>
+          <button data-mode="quality">电能质量</button>
         </div>
         <p id="analysisEmpty" class="empty" hidden></p>
         <div id="powerPanel" hidden></div>
         <div id="comparePanel" hidden></div>
         <div id="phasePanel" hidden></div>
+        <div id="qualityPanel" hidden></div>
       </section>
       <section id="alarms" hidden>
         <div class="points-title"><h2>告警</h2><button id="clearAlarmFilters" class="link" hidden>重置筛选</button></div>
