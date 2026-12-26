@@ -253,6 +253,7 @@ function task(value) {
   $('entry').setAttribute('aria-busy',String(value))
 }
 function clear(resetNative = true) {
+  window.fieldOps.reset()
   window.workOrders.reset()
   window.linkMonitor.reset()
   window.powerMap.reset()
@@ -466,6 +467,7 @@ $('refresh').onclick = () => {
   refresh()
   if (window.monitorTrend && !sample) window.monitorTrend.refresh()
   window.workOrders.refresh()
+  window.inspections.refresh()
 }
 $('stationInfo').onclick = () => switchTab('profile')
 document.addEventListener('visibilitychange', () => {
@@ -635,7 +637,7 @@ function setAlarmFilters(patch) {
   render()
 }
 function alarmsView() {
-  if (window.workOrders.panel()) return
+  if (window.fieldOps.panel()) return
   const level = $('level').value
   const state = $('status').value
   const q = $('alarmSearch').value.trim().toLowerCase()
@@ -777,6 +779,8 @@ function render() {
   const site = frame().site || {}
   $('site').textContent = site.name || site.id || origin.replace(/^https?:\/\//,'') || '汇能智能'
   const visible = tab === 'alarms' ? alarmFeed : feed
+  const opsLabel = window.inspections.canRead() || window.workOrders.canRead() ? '运维' : '告警'
+  if ($('opsNavLabel').textContent !== opsLabel) $('opsNavLabel').textContent = opsLabel
   const issues = []
   if (saveFailed && !sample) issues.push('未能保存绑定，下次需重新连接。')
   for (const [target,label] of [[feed,'测点'],[alarmFeed,'告警']]) {
@@ -799,7 +803,7 @@ function render() {
 function switchTab(next, reset = false) {
   if (selected) closeSheet()
   if (tab === 'analysis' && next !== tab) resetAnalysis()
-  if (tab === 'alarms' && next !== tab) window.workOrders.events(false)
+  if (tab === 'alarms' && next !== tab) window.fieldOps.events(false)
   tab = next
   limit = 60
   if (reset && tab === 'devices') {
@@ -811,7 +815,7 @@ function switchTab(next, reset = false) {
     $('onlyFavorites').setAttribute('aria-pressed','false')
   }
   if (reset && tab === 'alarms') {
-    window.workOrders.events(false)
+    window.fieldOps.events(false)
     resetAlarmFilters()
   }
   nav.querySelectorAll('button').forEach(b => {
@@ -831,9 +835,9 @@ function filter() { limit = 60; render(); $('content').scrollTop = 0 }
 $('deviceSearch').oninput = $('alarmSearch').oninput = $('search').oninput = filter
 $('device').onchange = $('quality').onchange = $('level').onchange = $('status').onchange = filter
 window.onHuinengBack = () => {
-  if (window.orderEditor.guard(detailBack)) return true
+  if (window.fieldOps.guard(detailBack)) return true
   if (selected) detailBack()
-  else if (feed && tab === 'alarms' && !$('orderBoard').hidden) window.workOrders.events()
+  else if (feed && tab === 'alarms' && !window.fieldOps.is('events')) window.fieldOps.events()
   else if (feed && tab === 'devices' && deviceDiagram) setDeviceView(false)
   else if (feed && tab !== 'overview') switchTab('overview')
   else if (!feed && !$('directory').hidden) directory(false)
@@ -846,7 +850,9 @@ document.addEventListener('keydown', e => {
   if (e.key === 'Escape' && window.onHuinengBack()) e.preventDefault()
 })
 bindDeviceViews()
+window.fieldOps.start()
 window.workOrders.start()
+window.inspections.start()
 window.tablet.start()
 if (binding) {
   chosen = binding

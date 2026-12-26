@@ -1,6 +1,6 @@
 # 汇能智能 Android 客户端
 
-0.9.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
+0.10.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
 
 ## 首次使用
 
@@ -24,9 +24,20 @@
 - 进入「分析 → 电能质量」，选择设备及指标查看趋势，并在「支路对比」中切换回路。电压和电流谐波畸变率、不平衡度、频率及功率因数按站点实际测点展示。
 - 在「我的 → 连接诊断」切换网关，核对上报与接收时间、采样间隔、超时和关联设备。最近请求记录用于排查本次会话的接口响应。
 
+## 能源统计
+
+- 进入「分析 → 能源统计」，选择近 24 小时或近 7 天，点按或拖动图表查看各时段数据。站点有汇总通道时可直接查看站点功率，未提供汇总接口的站点可选择设备有功功率测点。
+- 电量由有效功率采样估算。缺测时段不计入电量，查看统计时请同时核对有效时长、覆盖率和补传标记。储能站可分开查看充电、放电以及荷电状态变化。
+
+## 设备巡检
+
+- 从概览或「运维 → 巡检」进入。首次建计划可直接选择设备，填写计划名称、下次巡检日期、周期和检查项目，每行一项。七日排期按计划的下一次应检日期统计。可按设备、日期、逾期或暂停状态筛选。
+- 选择计划并点击「登记巡检」，逐项选择正常或异常。异常时须填写说明，多项检查会在说明中记录异常项序号。「执行记录」保留当时的计划名称和检查项目。待转单异常可带入工单，已关联的记录可从工单返回查看。
+- 按站点账号权限显示入口，管理计划和登记结果需要巡检管理权限，转单还需工单管理权限。断网时保留页面上次读取的结果和时间。提交结果不确定或计划发生冲突时，先核对最新记录。恢复连接后不会自动重提。
+
 ## 运维工单
 
-- 在「告警 → 工单」查看站点工单。点状态统计筛选待处理、处理中或已完工记录。可搜索单号、标题、设备或负责人。手机点「筛选」展开更多条件，平板宽屏并排显示列表和详情。
+- 在「运维 → 工单」查看站点工单。点状态统计筛选待处理、处理中或已完工记录。可搜索单号、标题、设备或负责人。手机点「筛选」展开更多条件，平板宽屏并排显示列表和详情。
 - 从设备详情查看关联工单，或选「新建工单」报修。本站还没有工单时，可直接点设备建单。告警详情中可创建关联工单，已转单的告警可打开原工单。
 - 指派负责人后可开始处理、添加记录、填写完工说明。提交冲突或未收到确认时先刷新核对。指派信息同时被修改时，选择保留本次修改或沿用站点当前值。应用不会在恢复联网后自动补交工单。
 - 打开工单或手动刷新时按需读取站点数据。切换页面或返回时可选择继续编辑，关闭表单后不保留草稿。告警编号在应用内按 ALM- 序号显示，接口沿用站点返回的原始标识。离线样例没有工单入口。已登录账号须有本站工单查看权限，写入还需工单管理权限。单点登录只读。调试包可在本机联调站按站点权限操作。
@@ -92,8 +103,11 @@
 | 告警确认与备注 | `POST /api/alarms/acknowledge`、`POST /api/alarms/notes` |
 | 本机开关状态、操作与回读 | `GET /api/station-control`、`POST /api/station-control` |
 | 本机操作验证码 | `POST /api/operation-security`，仅允许 `controlSend` |
+| 站点能源、设备历史 | `GET /api/energy-history?hours=24`、`GET /api/history?point=in1.p&hours=168`，能源统计支持 24 或 168 小时 |
+| 巡检计划、执行记录 | `GET /api/inspections`、`GET /api/inspection-records`，可带 `?id=` 查询详情 |
+| 新建或修改计划、启停、登记 | `POST /api/inspections`、`POST /api/inspections/status`、`POST /api/inspections/execute` |
 | 工单列表、详情 | `GET /api/workorders`、`GET /api/workorders?id=WO-000001` |
-| 报修、告警转单 | `POST /api/workorders`，设备与告警来源二选一 |
+| 报修、告警或巡检转单 | `POST /api/workorders`，设备、告警或异常巡检记录三选一 |
 | 指派、记录、流转 | `POST /api/workorders/assignment`、`/api/workorders/notes`、`/api/workorders/status`，提交工单号和修订号 |
 | 单测点趋势 | `GET /api/history?point=in1.p&hours=1`，支持 1、6、24 小时 |
 
@@ -116,6 +130,8 @@ node mobile/test-ui.mjs --live
 node mobile/test-tablet.mjs
 node mobile/test-alarm-log.mjs
 node mobile/test-workorders.mjs
+node mobile/test-inspections.mjs
+node mobile/test-energy-balance.mjs
 node mobile/test-switch.mjs
 node mobile/test-electrical.mjs
 node mobile/test-history-list.mjs

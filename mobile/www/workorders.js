@@ -6,7 +6,7 @@ window.workOrders = (() => {
   const statuses = {pending:'待处理',in_progress:'处理中',completed:'已完工'}
   const priorities = {urgent:'紧急',high:'高',normal:'普通',low:'低'}
   const priorityRank = Object.keys(priorities)
-  let active = false, rows = [], devices = [], received = 0, problem = ''
+  let rows = [], devices = [], received = 0, problem = ''
   let phase = '', unassigned = false, pageSize = 40, sequence = 0, loadingList = false
   let writing = false, verifyList = false
 
@@ -14,12 +14,7 @@ window.workOrders = (() => {
     return Array.isArray(session?.user?.permissions) && session.user.permissions.includes(permission)
   }
   function canRead() {
-    if (sample || !session) return false
-    if (session.mode === 'demo') return true
-    const user = session.user
-    const scope = user?.siteScope
-    return session.mode === 'authenticated' && has('workorders.view') && (user.administrator ||
-      scope === undefined || scope === 'all' || (Array.isArray(scope) && scope.includes('@current-station')))
+    return sitePermission('workorders.view')
   }
   function canWrite() {
     return canRead() && !session.user?.sso && (localOperator() || has('workorders.manage'))
@@ -37,19 +32,11 @@ window.workOrders = (() => {
     return el('span','wo-tag wo-'+key,labels[key])
   }
   function showMode() {
-    const allowed = canRead()
-    if (!allowed) active = false
-    $('alertsTitle').hidden = allowed
-    $('opsTabs').hidden = !allowed
-    $('ordersTab').setAttribute('aria-pressed',String(active))
-    $('eventsTab').setAttribute('aria-pressed',String(!active))
-    $('eventsBoard').hidden = active
-    $('orderBoard').hidden = !active
-    if (active) $('clearAlarmFilters').hidden = true
+    const active = window.fieldOps.is('orders')
     $('newOrder').hidden = !active || !canWrite()
     const unavailable = !devices.length || loadingList || !!problem || offline() || writing || verifyList
     $('newOrder').disabled = unavailable
-    if (active) {
+    if (window.fieldOps.is('orders')) {
       for (const link of $('orderList').querySelectorAll('.wo-repair')) link.disabled = unavailable
     }
     return active
@@ -64,7 +51,7 @@ window.workOrders = (() => {
   }
   function reset() {
     sequence++
-    active = writing = verifyList = loadingList = false
+    writing = verifyList = loadingList = false
     rows = []
     devices = []
     received = 0
@@ -203,7 +190,7 @@ window.workOrders = (() => {
     if (!canRead() || writing || loadingList) return
     const request = ++sequence
     loadingList = true
-    if (active) { showMode(); filterRows() }
+    if (window.fieldOps.is('orders')) { showMode(); filterRows() }
     const {status,data} = await station.request(origin,'workorders')
     if (request!==sequence) return
     loadingList = false
@@ -221,7 +208,7 @@ window.workOrders = (() => {
       problem = status===403 ? '当前账号无工单查看权限' : status===404 ? '本站未开放工单' :
         data.error || (status===200?'工单数据格式异常':'工单连接中断')
     }
-    if (active) { showMode(); filterRows() }
+    if (window.fieldOps.is('orders')) { showMode(); filterRows() }
     if (selected?.kind==='newOrder') details()
     return !problem
   }
@@ -232,17 +219,10 @@ window.workOrders = (() => {
       setDevices(device)
       $('orderFilterToggle').setAttribute('aria-expanded','true')
     }
-    active = true
-    switchTab('alarms')
+    window.fieldOps.open('orders')
     reload()
   }
-  function showEvents(redraw=true) {
-    active = false
-    if (redraw) switchTab('alarms')
-  }
   function start() {
-    $('ordersTab').onclick = () => { if (!active) open() }
-    $('eventsTab').onclick = () => { if (active) showEvents() }
     $('orderReload').onclick = reload
     $('orderFilterToggle').onclick = e => {
       const toggle = e.currentTarget
@@ -270,7 +250,7 @@ window.workOrders = (() => {
   }
   function lock(value) {
     writing = value
-    if (active) showMode()
+    if (window.fieldOps.is('orders')) showMode()
     $('orderReload').disabled = writing || loadingList
   }
   function committed(order) {
@@ -279,20 +259,21 @@ window.workOrders = (() => {
     loadingList = false
     if (!rows.length && $('orderBoard').classList.contains('wo-first')) $('orderSearch').value = ''
     rows = [order,...rows.filter(row=>row.id!==order.id)]
-    if (active) filterRows()
+    if (window.fieldOps.is('orders')) filterRows()
+    if (order.inspectionRecordId) window.inspections.linkOrder(order)
     if (order.alarmId) {
       const alarm = events().find(a=>a.id===order.alarmId)
       if (alarm) alarm.workOrderId = order.id
     }
   }
   function refreshOrders() {
-    if (tab==='alarms' && active) reload()
+    if (tab==='alarms' && window.fieldOps.is('orders')) reload()
     $('orderRefresh')?.click()
   }
   return { start, reset, canRead, canWrite, valid, statuses, priorities, tag, offline, open,
-    panel:showMode, events:showEvents, fromAlarm, reload, refresh:refreshOrders, lock, committed,
+    panel:showMode, fromAlarm, reload, refresh:refreshOrders, lock, committed,
     get devices() {return devices},
     get busy() {return writing},
     get canCreate() {return !verifyList && !problem && !!received && !loadingList},
-    checkCreation() {verifyList = true; if (active) showMode()} }
+    checkCreation() {verifyList = true; if (window.fieldOps.is('orders')) showMode()} }
 })()

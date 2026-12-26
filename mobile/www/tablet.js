@@ -28,6 +28,10 @@ window.tablet = (() => {
     for (const item of $('orderList').querySelectorAll('[data-repair]')) {
       item.classList.toggle('current',item.dataset.repair===repair)
     }
+    const device = found?.kind==='newPlan' && $('ipForm')?.elements.device?.value
+    for (const item of $('ipList').querySelectorAll('[data-create-plan]')) {
+      item.classList.toggle('current',item.dataset.createPlan===device)
+    }
     if (found) {
       const match = Array.from($(tab).querySelectorAll('.row')).find(r=>r.dataset[found.kind] === found.id)
       if (match) match.classList.add('current')

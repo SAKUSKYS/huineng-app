@@ -72,7 +72,11 @@ window.orderEditor = (() => {
       const alarm = events().find(a => a.id===order.alarmId)
       if (alarm) facts.append(relation('orderAlarm','关联告警 · '+alarm.message,()=> openSheet('alarm',alarm.id)))
       else facts.append(fields([['来源','告警工单']]))
-    } else if (order.inspectionRecordId) facts.append(fields([['巡检记录',order.inspectionRecordId]]))
+    } else if (order.inspectionRecordId) {
+      if (window.inspections.canRead()) facts.append(relation('orderVisit','巡检记录 · '+order.inspectionRecordId,
+        ()=>openSheet('visit',order.inspectionRecordId)))
+      else facts.append(fields([['来源','巡检工单']]))
+    }
     node.append(lead,steps,facts,el('p','wo-description',order.description))
     if (order.completedAt) {
       const end = el('div','wo-result')
@@ -85,13 +89,15 @@ window.orderEditor = (() => {
     if (panel.syncOrder) return panel.syncOrder()
     const token = epoch
     const creating = selection.kind==='newOrder'
-    const alarmId = creating && selection.id
+    const recordId = creating && /^IR-/.test(selection.id) ? selection.id : ''
+    const record = recordId && window.inspections.record(recordId)
+    const alarmId = creating && !recordId && selection.id
     const alarm = alarmId && events().find(a=>a.id===alarmId)
     const visible = () => token===epoch && selected===selection && panel.isConnected
     const root = block('orderDetail')
     panel.replaceChildren(root)
     const header = el('div','wo-header')
-    const number = el('strong','',creating ? (alarm ? '告警转单':'设备报修') : selection.id)
+    const number = el('strong','',creating ? (record ? '巡检转单' : alarm ? '告警转单':'设备报修') : selection.id)
     const reload = control('orderRefresh','刷新详情',()=>load(true),'link')
     reload.append(icon('refresh'))
     header.append(number,reload)
@@ -107,31 +113,8 @@ window.orderEditor = (() => {
     let dirty = false
     let pendingNote = ''
     const conflicts = new Set()
-    root.guard = next => {
-      const dialog = root.querySelector('dialog[open]')
-      if (dialog) {
-        dialog.close()
-        return true
-      }
-      if (busy && form) return true
-      if (!form || !dirty) return false
-      const prompt = el('dialog','wo-discard')
-      prompt.setAttribute('aria-label','工单有未保存的修改')
-      const footer = el('div','wo-footer')
-      const keep = button('wo-primary','继续编辑',()=>prompt.close())
-      const discard = button('','放弃修改',()=>{
-        prompt.close()
-        if (!visible()) return
-        dirty = false
-        next()
-      })
-      prompt.onclose = () => prompt.remove()
-      footer.append(keep,discard)
-      prompt.append(el('h3','','工单有未保存的修改'),footer)
-      root.append(prompt)
-      prompt.showModal()
-      return true
-    }
+    window.fieldOps.protect(root,'工单有未保存的修改',
+      ()=>({busy:busy && !!form,dirty:dirty && !!form}),()=>{ dirty = false })
     function notify(message,ok=false) {
       feedback.textContent = message
       feedback.classList.toggle('ok',ok)
@@ -140,6 +123,7 @@ window.orderEditor = (() => {
     function permitted() {
       if (!orders.canWrite() || denied || orders.offline()) return false
       if (!creating) return !!order
+      if (recordId) return window.inspections.canConvert(recordId)
       if (alarmId) return alarm && !alarmFeed.error && events().some(a=>a.id===alarmId && !a.workOrderId)
       return orders.canCreate
     }
@@ -188,7 +172,12 @@ window.orderEditor = (() => {
       form.id = 'orderForm'
       if (kind!=='create') form.append(el('h3','',labels[kind]))
       if (kind==='create') {
-        if (alarm) {
+        if (record) {
+          const context = el('div','wo-origin')
+          context.append(el('strong','',record.device),el('small','','异常 · '+record.id),
+            el('p','',record.planName+' · '+date(record.executedAt,true)))
+          form.append(context)
+        } else if (alarm) {
           const context = el('div','wo-origin')
           context.append(el('strong','',alarm.device || '站点'),el('small','',levels[alarm.level]+' · '+states[stateOf(alarm)]),
             el('p','',alarmNumber(alarm.id)+' · '+date(alarm.start,true)))
@@ -197,8 +186,8 @@ window.orderEditor = (() => {
           const choices = [['','选择设备'],...orders.devices.map(name=>[name,name])]
           choose(form,'设备','device',choices,orders.devices.length===1 ? orders.devices[0] : '')
         }
-        field(form,'工单标题','title',alarm ? alarm.message.slice(0,100) : '',100)
-        field(form,'任务说明','description','',1000).placeholder = '填写检查要求或处理事项'
+        field(form,'工单标题','title',record ? record.planName.slice(0,100) : alarm ? alarm.message.slice(0,100) : '',100)
+        field(form,'任务说明','description',record ? record.note : '',1000).placeholder = '填写检查要求或处理事项'
       }
       if (kind==='create' || kind==='assignment') {
         const group = el('div','wo-assignment')
@@ -338,6 +327,7 @@ window.orderEditor = (() => {
       if (!visible() || busy || orders.busy || blocked || !permitted() || !formReady()) return
       const values = Object.fromEntries([...new FormData(form)].map(([key,value])=>[key,value.trim()]))
       const body = creating ? values : {id:order.id,revision:order.revision,...values}
+      if (recordId) body.inspectionRecordId = recordId
       if (alarmId) body.alarmId = alarmId
       if (mode==='start' || mode==='complete') body.status = mode==='start' ? 'in_progress' : 'completed'
       const suffix = {create:'',assignment:'/assignment',notes:'/notes',start:'/status',complete:'/status'}[mode]
@@ -351,7 +341,8 @@ window.orderEditor = (() => {
       orders.lock(false)
       if (status===401) return expired()
       const ok = validDetail(data) && (creating ?
-        (alarmId ? [200,201].includes(status) && data.alarmId===alarmId :
+        (recordId ? [200,201].includes(status) && data.inspectionRecordId===recordId :
+          alarmId ? [200,201].includes(status) && data.alarmId===alarmId :
           status===201 && data.device===body.device && data.title===body.title) :
         status===200 && data.id===body.id && data.revision===body.revision+1 &&
           (!body.status || data.status===body.status) &&
@@ -390,28 +381,13 @@ window.orderEditor = (() => {
       feedback.scrollIntoView({block:'nearest'})
     }
 
-    if (!orders.canRead() || (creating && (!orders.canWrite() || (alarmId && !alarm)))) return deny('当前无法访问此工单')
+    if (!orders.canRead() || (creating && (!orders.canWrite() || (alarmId && !alarm) || (recordId && !record)))) return deny('当前无法访问此工单')
     if (creating) begin('create')
     else if (result) {
       show(result.data)
-      notify(result.reused?'该告警已有工单，已打开原工单。':'工单已创建',true)
+      notify(result.reused?'已有工单，已打开原工单。':'工单已创建',true)
       sync()
     } else load()
   }
-  // Intercept user navigation only. Logout, permission loss and session expiry
-  // must always clear sensitive form data without waiting for confirmation.
-  function guard(next) {
-    return document.getElementById('orderDetail')?.guard?.(next)
-  }
-  document.addEventListener('click',event=>{
-    if (!document.getElementById('orderForm')) return
-    const target = event.target
-    const action = target.id==='overlay' ? target : target.closest(
-      'nav button,#stationInfo,#close,#detailBack,#eventsTab,#newOrder,#orderList .wo-repair,[data-order],.alarm-row,#orderDetail .relation')
-    if (action && guard(()=>{ if (action.isConnected) action.click() })) {
-      event.preventDefault()
-      event.stopPropagation()
-    }
-  },true)
-  return { mount, guard }
+  return { mount }
 })()

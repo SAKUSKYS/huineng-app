@@ -28,6 +28,9 @@
   <script defer src="station-home.js"></script>
   <link rel="stylesheet" href="alarm-log.css">
   <script defer src="alarm-log.js"></script>
+  <script defer src="field-ops.js"></script>
+  <script defer src="inspections.js"></script>
+  <script defer src="inspection-editor.js"></script>
   <script defer src="workorders.js"></script>
   <script defer src="workorder-editor.js"></script>
   <script defer src="dashboard.js"></script>
@@ -38,6 +41,7 @@
   <link rel="stylesheet" href="link-monitor.css">
   <script defer src="link-monitor.js"></script>
   <link rel="stylesheet" href="workorders.css">
+  <link rel="stylesheet" href="inspections.css">
   <link rel="stylesheet" href="power-map.css">
   <script defer src="power-map.js"></script>
   <link rel="stylesheet" href="power-quality.css">
@@ -165,11 +169,13 @@
       <section id="alarms" hidden>
         <div class="points-title" id="opsHeader">
           <h2 id="alertsTitle">告警</h2>
-          <div id="opsTabs" role="group" aria-label="告警与工单" hidden>
+          <div id="opsTabs" role="group" aria-label="告警、工单与巡检" hidden>
             <button id="eventsTab" aria-pressed="true">告警</button>
             <button id="ordersTab" aria-pressed="false">工单</button>
+            <button id="inspectionsTab" aria-pressed="false" hidden>巡检</button>
           </div>
           <button id="clearAlarmFilters" class="link" hidden>重置筛选</button>
+          <button id="newPlan" hidden><span data-icon="plus"></span>新建计划</button>
           <button id="newOrder" hidden><span data-icon="plus"></span>新建工单</button>
         </div>
         <div id="eventsBoard">
@@ -180,6 +186,22 @@
             <select id="status" aria-label="告警状态"><option value="">全部状态</option><option value="active">未恢复</option><option value="recovered">已恢复</option><option value="manual">人工结束</option></select>
           </div>
           <div id="alarmList"></div>
+        </div>
+        <div id="inspectionBoard" hidden>
+          <div class="ip-head">
+            <div id="ipModes" role="group" aria-label="巡检视图">
+              <button data-view="plans" aria-pressed="true">巡检计划</button>
+              <button data-view="records" aria-pressed="false">执行记录</button>
+            </div>
+            <button class="link" id="ipReload">刷新<span data-icon="refresh"></span></button>
+          </div>
+          <div id="ipStats" role="group" aria-label="巡检筛选"></div>
+          <div id="ipFilters">
+            <div class="lookup"><span data-icon="search"></span><input id="ipSearch" type="search" autocomplete="off" aria-label="搜索巡检" placeholder="搜索计划、设备或编号"></div>
+            <select id="ipDevice" aria-label="巡检设备"><option value="">全部设备</option></select>
+          </div>
+          <div class="ip-caption"><span id="ipCount" role="status"></span><button class="link" id="ipClear" hidden>重置筛选</button></div>
+          <div id="ipList"></div>
         </div>
         <div id="orderBoard" hidden>
           <div id="orderStats" role="group" aria-label="按状态筛选工单"></div>
@@ -227,7 +249,7 @@
       <button data-tab="devices"><span data-icon="cabinet"></span>设备</button>
       <button data-tab="points"><span data-icon="pulse"></span>测点</button>
       <button data-tab="analysis"><span data-icon="analysis"></span>分析</button>
-      <button data-tab="alarms"><span data-icon="alarm"></span>告警</button>
+      <button data-tab="alarms"><span data-icon="alarm"></span><span id="opsNavLabel">告警</span></button>
       <button data-tab="profile"><span data-icon="user"></span>我的</button>
     </nav>
   </div>

@@ -199,6 +199,10 @@ function overview() {
     link.prepend(icon('orders'))
     heading.insertBefore(link,heading.lastChild)
   }
+  if (window.inspections.canRead()) {
+    const link = button('link ip-entry','巡检',()=>window.inspections.open())
+    heading.insertBefore(link,heading.lastChild)
+  }
   recent.append(heading,
     list((active.length ? active : events()).slice(0,3),alarmRow,alarmFeed.data ? '暂无告警记录' : '暂无告警数据'))
   root.classList.toggle('has-alerts',!!active.length)
@@ -357,6 +361,7 @@ function detailDevice(panel,name) {
   }
   window.tablet.deviceLink(summary,rows)
   window.switchPanel.link(summary,rows)
+  if (window.inspections.canRead()) summary.append(relation('devicePatrol','设备巡检',()=>window.inspections.open(name)))
   if (window.workOrders.canRead()) summary.append(relation('deviceOrders','设备工单',() => window.workOrders.open(name)))
   const tabs = el('div','device-tabs')
   for (const [label,mode] of [['测点 '+rows.length,'points'],['历史趋势','trend'],['告警 '+(alarmFeed.data ? related.length : '—'),'alarms']]) {
@@ -478,6 +483,11 @@ function details() {
     root.append(block('detailInfo'))
   }
   const panel = $('detailInfo')
+  if (['plan','visit','newPlan'].includes(selected.kind)) {
+    $('detailTitle').textContent = {plan:'巡检计划',visit:'巡检记录',newPlan:'新建计划'}[selected.kind]
+    window.inspectionEditor.mount(panel,selected)
+    return
+  }
   if (selected.kind === 'order' || selected.kind === 'newOrder') {
     $('detailTitle').textContent = selected.kind === 'order' ? '工单详情' : '新建工单'
     window.orderEditor.mount(panel,selected)
@@ -523,6 +533,7 @@ function profile() {
   ]))
   if (!sample) group.append(window.linkMonitor.summary())
   root.append(group)
+  if (window.inspections.canRead()) root.append(relation('accountPatrol','设备巡检',()=>window.inspections.open()))
   if (window.workOrders.canRead()) root.append(relation('accountOrders','工单中心',() => window.workOrders.open()))
   const link = gateway()
   if (link.gatewayId || (link.channels && link.channels.length)) {

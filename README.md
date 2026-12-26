@@ -1,6 +1,6 @@
 # 汇能智能 · 移动客户端
 
-Android 手机与平板共用一个安装包。客户端直连项目 API。手机和平板均可查看配电一次图、光储功率流、电能质量、历史采样和告警。通过「告警 → 工单」可报修、转单、指派和提交完工。平板另有三维看板与宽屏分栏。
+Android 手机与平板共用一个安装包。客户端直连项目 API。手机和平板均可查看配电一次图、光储功率流、电能质量、历史采样和告警。在「运维」中可安排巡检、逐项登记、将异常转为工单并跟进指派和完工。进入「分析 → 能源统计」可查看近 24 小时或近 7 天的电量估算与时段覆盖率。平板另有三维看板与宽屏分栏。
 
 [使用手册](mobile/README.md) · [项目服务](https://github.com/SAKUSKYS/huineng-platform/tree/dev) · [三维模型](https://github.com/SAKUSKYS/huineng-models/tree/dev) · [开发日志](https://github.com/SAKUSKYS/huineng-docs/blob/dev/docs/开发日志.md)
 
