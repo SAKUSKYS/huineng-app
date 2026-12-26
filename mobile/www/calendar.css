@@ -1,0 +1,90 @@
+/* The date input retains its measured hit area and native constraint checks. */
+.cal-field { display:grid; grid-template-columns:minmax(0,1fr); min-width:0 }
+.wo-label>.cal-field { margin-top:6px }
+.cal-field>input[type=date],.cal-face { grid-area:1/1; min-width:0 }
+.cal-field>input[type=date] {
+  appearance:none; opacity:0; position:relative; z-index:1; margin:0!important;
+  cursor:pointer; touch-action:manipulation;
+}
+.cal-field>input[type=date]::-webkit-calendar-picker-indicator,
+.cal-field>input[type=date]::-webkit-datetime-edit { display:none }
+.cal-face {
+  background:var(--field); color:var(--ink); display:flex; align-items:center;
+  justify-content:space-between; border-radius:10px; padding:0 12px;
+  font-size:15px; font-variant-numeric:tabular-nums; pointer-events:none;
+}
+.cal-value { white-space:nowrap }
+.cal-face svg { width:18px; height:18px; color:var(--accent) }
+.cal-field>input:focus-visible+.cal-face { box-shadow:inset 0 0 0 1.5px var(--accent) }
+.cal-field>input:is(:disabled,[readonly])+.cal-face { opacity:.6 }
+.cal-field>input:invalid+.cal-face { color:var(--alarm) }
+#calendarDialog {
+  position:fixed; inset:auto 0 0; width:100%; max-width:none; max-height:96vh; max-height:96dvh;
+  padding:8px 16px max(16px,env(safe-area-inset-bottom)); margin:0 auto;
+  border:0; border-radius:20px 20px 0 0; background:var(--surface); color:var(--ink);
+  font-variant-numeric:tabular-nums; overscroll-behavior:contain; overflow:auto;
+}
+#calendarDialog::backdrop { background:#020913b8 }
+#calendarDialog button { border-radius:8px }
+#calendarDialog button:disabled { opacity:.32 }
+#calendarDialog button:active:not(:disabled) { background:var(--field) }
+#calendarDialog header,.cal-bar,#calendarDialog footer { display:flex; align-items:center; justify-content:space-between; gap:8px }
+#calendarDialog header { border-bottom:1px solid var(--rule); padding-bottom:4px }
+#calendarDialog header strong { font-size:17px; letter-spacing:.3px }
+#calendarDialog .cal-today { color:var(--accent); min-width:48px }
+.cal-bar { padding-block:8px }
+.cal-bar .cal-arrow { width:44px; color:var(--accent) }
+.cal-bar .cal-arrow svg { width:20px }
+.cal-bar .cal-switch { display:flex; align-items:center; justify-content:center; gap:4px; padding:0 8px; font-size:16px; font-weight:550 }
+.cal-bar .cal-switch svg { width:14px; height:14px; color:var(--accent); transform:rotate(90deg) }
+.cal-days,.cal-periods { display:grid; text-align:center; min-height:288px }
+.cal-days { grid-template-columns:repeat(7,minmax(0,1fr)); grid-template-rows:24px repeat(6,44px) }
+.cal-days small { font-size:12px; align-self:center }
+.cal-days button,.cal-periods button { font-size:16px; position:relative }
+.cal-days [aria-current=date] { color:var(--accent); font-weight:600 }
+.cal-days [aria-current=date]::after {
+  content:""; position:absolute; width:4px; height:4px; border-radius:50%; left:calc(50% - 2px); bottom:4px; background:currentColor;
+}
+.cal-days [aria-pressed=true],.cal-periods [aria-pressed=true],#calendarDialog .cal-confirm {
+  color:#082445; background:var(--accent); font-weight:600;
+}
+.cal-periods { grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; padding:8px 0 }
+#calendarDialog footer { padding-top:8px; margin-top:8px; border-top:1px solid var(--rule) }
+#calendarDialog footer button { flex:1; font-size:16px }
+#calendarDialog footer button:first-child { background:var(--field); color:var(--accent) }
+@media (min-width:600px) {
+  #calendarDialog { width:416px; margin:auto; inset:0; border-radius:16px; padding:16px 24px 24px }
+}
+@media (max-width:360px) {
+  .cal-face { padding:0 8px; font-size:14px }
+  #calendarDialog { padding-inline:12px }
+}
+@media (max-height:500px) {
+  #calendarDialog { padding-block:4px max(8px,env(safe-area-inset-bottom)) }
+  .cal-bar { padding-block:0 }
+  .cal-days,.cal-periods { min-height:0 }
+  .cal-days { grid-template-rows:20px repeat(6,32px) }
+  .cal-days button { min-height:32px; font-size:14px }
+  .cal-days [aria-current=date]::after { bottom:1px }
+  .cal-periods { height:212px }
+  #calendarDialog footer { padding-top:4px; margin-top:4px }
+}
+@media (min-width:520px) and (max-height:400px) {
+  #calendarDialog[open] {
+    display:grid; grid-template-columns:minmax(152px,1fr) minmax(304px,2fr);
+    grid-template-rows:auto 1fr; gap:8px 16px; max-width:616px; width:100%;
+    padding:12px 16px;
+  }
+  #calendarDialog header,#calendarDialog footer { flex-direction:column; border:0; padding:0; margin:0 }
+  #calendarDialog header { padding-top:8px }
+  #calendarDialog header strong { font-size:15px }
+  #calendarDialog footer { align-self:end; padding-bottom:8px }
+  #calendarDialog footer button { width:100%; flex:none }
+  .cal-body { grid-area:1/2/3/3 }
+  .cal-days { grid-template-rows:20px repeat(6,36px) }
+  .cal-periods { height:236px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #calendarDialog[open] { animation:cal-in .15s ease-out }
+  @keyframes cal-in { from { opacity:.45; transform:translateY(12px) } }
+}

@@ -84,6 +84,8 @@
     const version = epoch
     function show() {
       if (version!==epoch || !feed || !session || sample || window.fieldKit?.isBusy?.()) return
+      window.choicePicker?.reset()
+      window.calendar?.reset()
       window.fieldKit?.reset()
       window.dailyReport?.reset()
       window.shiftEnergy?.reset()

@@ -1,0 +1,62 @@
+/* Keep existing select widths and the invisible hit area on comparison cards. */
+html body select:not([multiple]), .hc-compare select.hc-unit {
+  appearance:none; -webkit-appearance:none; cursor:pointer; touch-action:manipulation;
+  padding-inline-end:29px; border-right:0;
+  background-image:linear-gradient(45deg,transparent 48%,var(--muted) 50%,var(--muted) 72%,transparent 74%),
+    linear-gradient(135deg,transparent 26%,var(--muted) 28%,var(--muted) 50%,transparent 52%);
+  background-position:calc(100% - 15px) 52%,calc(100% - 10px) 52%;
+  background-size:5px 6px; background-repeat:no-repeat;
+}
+html body select:disabled { opacity:.55; cursor:default }
+#choicePanel {
+  position:fixed; inset:auto 0 0; width:100%; max-width:none; margin:0 auto; padding:0 12px max(12px,env(safe-area-inset-bottom));
+  max-height:82vh; max-height:82dvh; border:0; border-radius:20px 20px 0 0;
+  background:var(--surface); box-shadow:0 -6px 32px #04102038; color:var(--ink); overflow:hidden;
+}
+#choicePanel[open] { display:flex; flex-direction:column }
+#choicePanel.cp-long { height:620px }
+#choicePanel::backdrop { background:rgb(3 10 21 / .64) }
+#choicePanel .cp-head {
+  flex:none; display:flex; align-items:center; justify-content:space-between; gap:8px;
+  min-height:62px; padding-inline:8px 0; font-size:17px; line-height:1.3;
+}
+#choicePanel .cp-head strong { overflow-wrap:anywhere }
+#choicePanel .cp-close { display:grid; place-items:center; width:44px; height:44px; border-radius:12px; color:var(--muted) }
+#choicePanel svg { width:21px; height:21px; flex-shrink:0 }
+#choicePanel .cp-search {
+  flex:none; display:flex; align-items:center; gap:9px; margin:0 4px 12px;
+  height:44px; padding:0 12px; background:var(--field); border-radius:11px; color:var(--muted)
+}
+#choicePanel input:focus { box-shadow:none }
+#choicePanel .cp-search:focus-within { box-shadow:inset 0 0 0 1px var(--accent) }
+#choicePanel input { flex:1; height:100%; padding:0; color:var(--ink); background:transparent; outline:none; font-size:15px }
+#choicePanel .cp-list { min-height:0; overflow:auto; overscroll-behavior:contain; scrollbar-width:thin; scrollbar-color:var(--rule) transparent }
+#choicePanel .cp-row {
+  display:flex; width:100%; min-height:50px; align-items:center; justify-content:space-between;
+  gap:12px; border-radius:11px; padding:12px; font-size:15px; line-height:1.45; font-weight:500;
+  text-align:left; overflow-wrap:anywhere; background:transparent; color:var(--ink);
+}
+#choicePanel .cp-row[aria-selected=true] { color:var(--accent); background:var(--field); font-weight:650 }
+#choicePanel .cp-row[aria-selected=true]::after {
+  content:""; flex-shrink:0; width:13px; height:7px; border:solid currentColor; border-width:0 0 2px 2px;
+  transform:translateY(-2px) rotate(-45deg); margin-inline-end:4px;
+}
+#choicePanel button:enabled:active { background:#284569 }
+#choicePanel button:focus-visible { outline:1.5px solid var(--accent); outline-offset:-2px }
+#choicePanel .cp-row:disabled { color:var(--muted); opacity:.55 }
+#choicePanel mark { background:#85bcff2b; color:#a6d5ff; border-radius:3px }
+#choicePanel .cp-empty { padding:30px 10px 38px; text-align:center; font-size:14px; color:var(--muted) }
+#choicePanel [hidden] { display:none }
+@media (min-width:600px) {
+  #choicePanel { inset:0; margin:auto; width:448px; max-height:min(78vh,640px); border-radius:18px; padding:0 14px 14px; box-shadow:0 14px 52px #02091666 }
+  #choicePanel .cp-head { min-height:68px }
+}
+@media (max-height:440px) {
+  #choicePanel { max-height:96vh; max-height:96dvh; padding-bottom:6px }
+  #choicePanel .cp-head { min-height:46px }
+  #choicePanel .cp-search { height:40px; margin-bottom:6px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #choicePanel[open] { animation:cp-enter .19s cubic-bezier(.2,.75,.2,1) }
+  @keyframes cp-enter { from { opacity:.5; transform:translateY(16px) } to { opacity:1; transform:none } }
+}
