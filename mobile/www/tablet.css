@@ -52,6 +52,32 @@
 .tw-tool { width:42px; flex:none; color:#bdd9f8 }
 .tw-home { white-space:nowrap; margin-right:10px }
 .tw-top svg { width:19px; height:19px }
+.tw-alerts { flex:none; padding-inline:8px; color:var(--accent); font-size:14px }
+.tw-alerts.urgent { color:var(--urgent) }
+.tw-alerts.warn { color:var(--alarm) }
+.tw-device[data-fault-kind] small:first-child::before { margin-right:4px }
+.tw-device[data-fault-kind=alarm]>small::before { content:"告警"; color:var(--urgent) }
+.tw-device[data-fault-kind=stale]>small::before { content:"失效"; color:var(--alarm) }
+.tw-follow,.tw-locate { display:flex; align-items:center; gap:8px }
+.tw-follow { padding-block:8px }
+.tw-follow h3,.tw-locate div { flex:1 }
+.tw-follow button { min-width:44px; justify-content:center }
+.tw-follow [aria-pressed] { padding:0 8px; font-size:14px; background:var(--field); border-radius:8px }
+.tw-follow [aria-pressed=true] { background:#25517d; color:var(--ink) }
+.tw-source { display:block; padding:0 0 8px }
+.tw-locate,.tw-unplaced { border-top:1px solid var(--rule); padding:8px; width:100%; font-size:14px; text-align:left }
+.tw-unplaced { color:var(--muted) }
+.tw-locate small { display:block; margin-top:4px }
+.tw-locate svg { color:var(--accent); width:18px }
+.tw-locate[aria-pressed=true] { background:var(--field); box-shadow:inset 3px 0 var(--accent) }
+.tw-faults { border-bottom:1px solid var(--rule); max-height:46vh; overflow:auto }
+.tablet #modelDock:empty { display:none }
+.tablet #modelDock:empty+#modelInspector { grid-column:1/-1 }
+.tablet #modelDock:empty+#modelInspector .tw-faults { max-height:none }
+.tablet #overview .tw-top { container-type:inline-size }
+@container (max-width:425px) {
+  .tw-top .tw-home strong { display:none }
+}
 .tw-home svg { color:#77c7ff }
 #twFocus { min-width:0; flex:1; font-size:13px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:#a5c4df }
 #twinStage { position:relative; flex:1; min-height:232px; touch-action:none }
@@ -109,6 +135,23 @@
 .wide #profile>:is(.primary,.plain,.group) { grid-column:2; margin:0; width:100%; max-width:none }
 .tablet #analysis { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:center; gap:14px 24px }
 .tablet #analysis h2 { margin:0 }
+#watchTools { display:none }
+#bar .station-heading { min-width:0; flex:1 }
+#bar #dutyHome { flex:none; width:auto; white-space:nowrap; padding:0 8px; min-height:44px; font-size:14px }
+.tablet.wide:not(.docked) #watchTools { display:flex; gap:2px; flex:none; padding-right:10px; border-right:1px solid var(--rule) }
+#bar #watchTools button { width:auto; white-space:nowrap; min-height:44px; padding:0 10px; font-size:14px; color:var(--accent) }
+.tablet:not(.wide) #bar { flex-wrap:wrap; padding-bottom:0 }
+.tablet:not(.wide) #watchTools { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); order:1; flex-basis:100% }
+#watchTools button:active,#reportsNav button:active { background:#294863 }
+#reportsNav { display:grid; grid-template-columns:1fr 1fr; gap:10px; margin-bottom:12px }
+.tablet #reportsNav { margin:0 }
+#reportsNav button { display:flex; justify-content:space-between; align-items:center; background:#14273e; color:var(--accent); padding:0 14px; font-size:14px; border-radius:10px; min-height:44px }
+#scanDevice { flex:none; padding-inline:6px; min-height:42px }
+@media(max-width:360px) {
+  #bar #dutyHome { font-size:13px; padding-inline:3px }
+  #devices .points-title { flex-wrap:wrap }
+  #scanDevice { font-size:13px }
+}
 .tablet #analysisModes { width:100%; max-width:630px; justify-self:end; margin:0 }
 .tablet #analysis > :not(h2,#analysisModes) { grid-column:1/-1; min-width:0 }
 .tablet .lp-columns { height:clamp(104px,calc(42dvh - 168px),295px) }

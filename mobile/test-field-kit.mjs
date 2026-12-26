@@ -1,0 +1,313 @@
+// Browser-only camera, scanner and preference doubles. No real station, device
+// files or system camera are used, including in the upload and submit paths.
+import assert from 'node:assert/strict'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { chromium } from 'playwright-core'
+
+const base = 'https://appassets.androidplatform.net/www/'
+const web = new URL('www/',import.meta.url)
+const fixture = JSON.parse(await readFile(new URL('example.json',web),'utf8'))
+const site = 'https://monitor.example.com'
+const device = '1号进线'
+const actor = 'inspector'
+const note = '风扇异响，需复核'
+const plans = '/api/inspections', visits = '/api/inspection-records', orders = '/api/workorders'
+const photoPath = id=>(id.startsWith('IR-')?visits:orders)+'/photos'
+
+function station(writer) {
+  const permissions = ['alarms.view','monitor.view','inspections.view','workorders.view']
+  if (writer) permissions.push('inspections.manage','workorders.manage')
+  const now = Date.now()
+  const plan = {id:'IP-000001',name:'进线例检',device,checklist:'柜门闭锁\n散热风扇',intervalDays:1,
+    active:true,nextDue:now,revision:1}
+  const order = {id:'WO-000001',revision:1,device,title:'检查散热风扇',priority:'high',
+    status:'pending',assignee:actor,description:note,createdAt:now,updatedAt:now,records:[]}
+  const record = {id:'IR-000001',planId:plan.id,planName:plan.name,device,checklist:plan.checklist,
+    dueAt:now,executedAt:now,actor,note:'已检查',result:'normal',workOrderId:null}
+  const records = [record]
+  const photos = new Map()
+  const s = {plan,order,records,writes:[],reads:[],errors:[],offline:false}
+  s.request = ({origin,path,method,body})=>{
+    if (origin!==site) s.errors.push('Wrong station '+origin)
+    if (method==='GET') s.reads.push(path)
+    else s.writes.push({path,method,body})
+    if (s.offline) return [0,{error:'连接中断'}]
+    if (method==='GET') {
+      if (path==='/api/session') return [200,{mode:'authenticated',user:{username:actor,permissions}}]
+      if (path==='/api/telemetry') return [200,{...fixture.telemetry,timestamp:Date.now()}]
+      if (path==='/api/alarms') return [200,fixture.alarms]
+      if (path.startsWith('/api/history?')) return [403,{}]
+      if (path===plans) return [200,{plans:[plan],devices:[device]}]
+      if (path===visits) return [200,{records,devices:[device]}]
+      if (path===orders) return [200,{orders:[order],devices:[device]}]
+      if (path===plans+'?id='+plan.id) return [200,plan]
+      if (path===orders+'?id='+order.id) return [200,order]
+      for (const r of records) if (path===visits+'?id='+r.id) return [200,r]
+    }
+    if (writer && method==='POST' && path===plans+'/execute') {
+      if (body.id!==plan.id || plan.revision!==body.revision) return [409,{error:'计划已变更'}]
+      const executedAt = Date.now()
+      const next = {...record,id:'IR-000002',executedAt,note:body.note,result:body.result,dueAt:plan.nextDue}
+      records.unshift(next)
+      plan.revision++
+      plan.lastRun = executedAt
+      plan.nextDue += 86400000
+      return [201,{plan,record:next}]
+    }
+    for (const {id} of [...records,order]) {
+      const api = photoPath(id)
+      const stage = id===order.id?'现场':'巡检'
+      if (!photos.has(id)) photos.set(id,[{id:'PH-000001',stage,author:actor,createdAt:now}])
+      const rows = photos.get(id)
+      const query = api+'?id='+id
+      if (method==='GET' && path===query) return [200,{id,photos:rows}]
+      if (method==='GET' && path===query+'&photo='+rows[0].id)
+        return [200,{id,photo:rows[0].id,image:s.jpeg}]
+      if (writer && method==='POST' && path===api && body.id===id) {
+        rows.push({id:'PH-000002',stage:body.stage,author:actor,createdAt:Date.now()})
+        return [201,{id,photos:rows}]
+      }
+    }
+    s.errors.push(method+' '+path)
+    return [404,{}]
+  }
+  return s
+}
+
+async function run(browser,width,height,writer) {
+  const page = await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true,
+    reducedMotion:'reduce',timezoneId:'Asia/Shanghai',serviceWorkers:'block'})
+  page.setDefaultTimeout(5000)
+  const s = station(writer)
+  page.on('pageerror',error=>s.errors.push(error.message))
+  await page.route('**/*',route=>{
+    const url = route.request().url(), file = url.slice(base.length)
+    if (url===base+'tablet-twin.js') return route.fulfill({contentType:'text/javascript',body:''})
+    if (url.startsWith(base) && /^[a-z0-9-]+\.(html|css|js|json|svg|webp)$/.test(file))
+      return route.fulfill({path:fileURLToPath(new URL(file,web))})
+    s.errors.push('Unexpected network request '+url)
+    return route.abort()
+  })
+  await page.exposeFunction('stationRequest',s.request)
+  await page.addInitScript(origin=>{
+    const mock = window.mockKit = {scans:[],photos:[],preferences:new Map()}
+    const pixel = document.createElement('canvas')
+    pixel.width = pixel.height = 8
+    mock.jpeg = pixel.toDataURL('image/jpeg').split(',')[1]
+    window.HuinengNative = {
+      isDebugBuild:()=>false,clearSession(){},
+      savedStation:()=>JSON.stringify({origin,name:'配电房'}),
+      scanSite:()=>mock.scans.push('camera'),
+      scanSiteImage:()=>mock.scans.push('album'),
+      getPreference:key=>mock.preferences.get(key) || '',
+      putPreference(key,json) {
+        if (key==='drafts' && (json && !Array.isArray(JSON.parse(json)) || mock.full)) return false
+        mock.preferences.set(key,json)
+        return true
+      },
+      async request(raw) {
+        const req = JSON.parse(raw)
+        const [status,data] = await window.stationRequest(req)
+        window.onHuinengResponse(req.id,status,data)
+      }
+    }
+    window.HuinengTools = {
+      deviceCode(text) { mock.code=JSON.parse(text); return pixel.toDataURL('image/png').split(',')[1] },
+      photo(token,album) { mock.photos.push({token,album}) }
+    }
+  },site)
+  const $ = selector=>page.locator(selector)
+  const tap = selector=>$(selector).tap()
+  const back = ()=>page.evaluate(()=>window.onHuinengBack())
+  const poll = ()=>page.evaluate(()=>refresh())
+  const panel = $('#fieldPanel')
+  const action = name=>panel.getByRole('button',{name,exact:true})
+  const draftList = ()=>page.evaluate(()=>JSON.parse(window.HuinengNative.getPreference('drafts') || '[]'))
+  const noteInput = $('#ipForm [name=note]')
+  async function layout(label) {
+    const overflow = await page.evaluate(()=>[...document.querySelectorAll(
+      '#fieldPanel,#fieldPanel *,#sheet,#inspectionDetail,#ipForm,#ipForm *')].filter(el=>
+      el.clientWidth && el.scrollWidth>el.clientWidth+1).map(el=>el.id || el.className || el.tagName))
+    assert.deepEqual(overflow,[],width+'px '+label+' '+JSON.stringify(overflow))
+  }
+  async function scanner() {
+    await tap('nav [data-tab=devices]')
+    await tap('#deviceList [data-device="'+device+'"]')
+    await tap('#deviceTag')
+    await page.waitForFunction(()=>document.querySelector('#fieldPanel .fk-qr')?.naturalWidth)
+    const payload = await page.evaluate(()=>window.mockKit.code)
+    assert.deepEqual(payload,{type:'huineng-device',version:1,origin:site,code:'in1'})
+    await layout('QR')
+    await back()
+    await tap('#close')
+    await tap('#scanDevice')
+    const scan = value=>page.evaluate(v=>window.onHuinengScan(JSON.stringify(v),''),value)
+    await scan({...payload,origin:'https://other.example.com'})
+    await panel.getByText(/其他站点/).waitFor()
+    assert.equal(await $('#overlay').isVisible(),false)
+    await action('从相册识别').tap()
+    await scan({...payload,extra:'invalid'})
+    await panel.getByText(/请扫描设备二维码/).waitFor()
+    await panel.locator('input').fill('unknown')
+    await action('按编码定位').tap()
+    await panel.getByText(/未找到/).waitFor()
+    await action('相机扫码').tap()
+    await scan(payload)
+    await $('#deviceTag').waitFor()
+    assert.deepEqual(await page.evaluate(()=>window.mockKit.scans),['camera','album','camera'])
+    assert.equal(await page.evaluate(()=>selected.id),device)
+    assert.equal(s.reads.filter(p=>p==='/api/session').length,1)
+    await tap('#close')
+  }
+  async function photos(id) {
+    const order = id===s.order.id
+    const before = s.writes.length
+    const stage = order?'维修后':'巡检'
+    await tap(order?'#orderPhotos':'#visitPhotos')
+    const list = panel.locator('.fk-pictures .fk-siterow')
+    await list.first().tap()
+    await page.waitForFunction(()=>document.querySelector('.fk-preview img')?.naturalWidth)
+    assert(s.reads.includes(photoPath(id)+'?id='+id+'&photo=PH-000001'))
+    await layout('photo preview')
+    if (!writer) {
+      assert.equal(await panel.locator('select').count(),0)
+      assert.equal(await action('拍照').count(),0)
+      assert.equal(await action('相册').count(),0)
+      await back()
+      return
+    }
+    if (order) await panel.getByLabel('照片类型').selectOption(stage)
+    await action(order?'相册':'拍照').tap()
+    const pick = await page.evaluate(()=>window.mockKit.photos.at(-1))
+    assert.equal(pick.album,order)
+    const preview = token=>page.evaluate(t=>window.fieldKit.photo(t,window.mockKit.jpeg,''),token)
+    await preview(pick.token-1)
+    assert.equal(await action('确认上传').count(),0,'wrong callback token')
+    await preview(pick.token)
+    await action('确认上传').waitFor()
+    await layout('upload')
+    assert.equal(s.writes.length,before,'photo was sent before confirmation')
+    if (!order) {
+      s.offline = true
+      await poll()
+      await action('确认上传').tap()
+      assert.equal(s.writes.length,before,'offline photo submission')
+      s.offline = false
+      await poll()
+    }
+    await action('确认上传').tap()
+    await list.nth(1).waitFor()
+    assert.equal(s.writes.length,before+1)
+    assert.deepEqual(s.writes.at(-1),{method:'POST',path:photoPath(id),body:{id,stage,image:s.jpeg}})
+    await back()
+  }
+  async function saveDraft() {
+    await tap('#ipList [data-plan]')
+    await tap('#ipRun')
+    const rows = $('#ipForm .ip-check')
+    await rows.first().locator('[data-answer=normal]').tap()
+    await rows.last().locator('[data-answer=abnormal]').tap()
+    await noteInput.fill(note)
+    s.offline = true
+    await poll()
+    assert.equal(await $('#ipSave').isDisabled(),true)
+    const before = s.writes.length
+    await layout('draft')
+    await page.evaluate(()=>{ window.mockKit.full=true })
+    await tap('#saveDraft')
+    await $('#ipForm').getByText(/保存失败/).waitFor()
+    assert.deepEqual(await draftList(),[])
+    await tap('#close')
+    await tap('.wo-discard .wo-primary')
+    assert.equal(await noteInput.inputValue(),note)
+    await page.evaluate(()=>{ window.mockKit.full=false })
+    await tap('#saveDraft')
+    const drafts = await draftList()
+    assert.equal(drafts.length,1)
+    assert.equal(drafts[0].note,note)
+    assert.deepEqual(drafts[0].answers,['normal','abnormal'])
+    assert(drafts[0].offlineAt>0)
+    assert.equal(s.writes.length,before)
+    await tap('#close')
+    assert.equal(await $('.wo-discard').count(),0,'saved draft was marked dirty')
+    await $('#overlay').waitFor({state:'hidden'})
+  }
+  async function restored() {
+    assert.equal(await noteInput.inputValue(),note)
+    assert.deepEqual(await $('#ipForm [aria-pressed=true][data-answer]').evaluateAll(
+      buttons=>buttons.map(b=>b.dataset.answer)),['normal','abnormal'])
+  }
+  try {
+    await page.goto(base+'index.html')
+    await page.waitForFunction(()=>feed?.at && alarmFeed?.at)
+    s.jpeg = await page.evaluate(()=>{ $('interval').value='0'; schedule(); return window.mockKit.jpeg })
+    await scanner()
+    await tap('nav [data-tab=alarms]')
+    await tap('#inspectionsTab')
+    await $('#ipList [data-plan]').waitFor()
+    if (writer) {
+      await saveDraft()
+      await tap('#ipList [data-plan]')
+      await tap('#ipRun')
+      await restored()
+      assert.equal(await $('#ipSave').isDisabled(),true)
+      await tap('#close')
+      s.offline = false
+      await poll()
+      await tap('nav [data-tab=profile]')
+      await tap('#accountDrafts')
+      await action('核对补交').tap()
+      await $('#ipSave:enabled').waitFor()
+      await restored()
+      assert.deepEqual(s.writes,[],'reconnection must not submit a draft')
+      const at = await page.evaluate(time=>date(time,true),(await draftList())[0].offlineAt)
+      await tap('#ipSave')
+      await $('#visitPhotos').waitFor()
+      assert.deepEqual(s.writes,[{method:'POST',path:plans+'/execute',
+        body:{id:s.plan.id,revision:1,result:'abnormal',note:'离线巡检 · 本机记录 '+at+'\n异常项 2\n'+note}}])
+      assert.deepEqual(await draftList(),[])
+    } else {
+      await tap('#ipModes [data-view=records]')
+      await tap('#ipList [data-visit]')
+    }
+    await photos(s.records[0].id)
+    await tap('#close')
+    await tap('nav [data-tab=alarms]')
+    await tap('#ordersTab')
+    await tap('#orderList [data-order]')
+    await photos(s.order.id)
+    await tap('#close')
+    if (!writer) {
+      assert.deepEqual(s.writes,[])
+      return
+    }
+    const before = s.writes.length
+    await tap('#inspectionsTab')
+    await saveDraft()
+    s.plan.revision++
+    s.plan.checklist = '新检查项目'
+    s.offline = false
+    await poll()
+    await tap('nav [data-tab=profile]')
+    await tap('#accountDrafts')
+    await action('核对补交').tap()
+    await panel.getByText(/变更|更新|不一致/).first().waitFor()
+    assert.equal(await $('#ipForm').count(),0)
+    assert.equal((await draftList()).length,1)
+    assert.equal(s.writes.length,before,'changed plan was submitted')
+  } finally {
+    await page.close()
+    assert.deepEqual(s.errors,[])
+  }
+}
+
+const browser = await chromium.launch({channel:process.env.MOBILE_TEST_BROWSER || 'msedge'})
+try {
+  await run(browser,320,568,true)
+  await run(browser,1158,772,true)
+  await run(browser,390,844,false)
+  console.log('Field kit passed: QR scope, draft recovery, revision guards, photo confirmation and viewer permissions')
+} finally {
+  await browser.close()
+}

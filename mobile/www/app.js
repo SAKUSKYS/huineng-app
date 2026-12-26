@@ -143,7 +143,7 @@ function selectStation(item) {
 }
 function resetSelection() {
   directory(false)
-  $('guide').textContent = binding ? '连接新站点后，将替换本机当前绑定。' : '连接成功后记住本站，下次打开直接进入。'
+  $('guide').textContent = binding ? '保留最近连接的站点，切换后需重新验证。' : '连接成功后记住本站，下次打开直接进入。'
   $('origin').value = ''
   preview(null)
   $('saved').hidden = !binding
@@ -203,7 +203,7 @@ $('choose').onclick = async () => {
     const groups = new Map()
     const standard = [...config.stations]
     const local = debug ? config.debugStations || [] : []
-    if (binding && !local.some(item=>item.origin === binding.origin)) standard.unshift(binding)
+    standard.unshift(...station.sites().filter(site=>!local.some(item=>item.origin===site.origin)))
     if (standard.length) groups.set('站点',standard)
     for (const item of local) {
       const label = item.origin.startsWith('http://10.0.2.2:') ? '模拟器' : 'USB'
@@ -238,6 +238,7 @@ $('scan').onclick = $('scanImage').onclick = e => {
   catch (error) { showText('error',error.message) }
 }
 window.onHuinengScan = (text, error) => {
+  if (window.fieldKit?.scanned(text,error)) return
   if (busy || $('entry').hidden || $('connection').hidden || $('activation').hidden) return
   if (!text && !error) return
   $('origin').value = ''
@@ -253,6 +254,11 @@ function task(value) {
   $('entry').setAttribute('aria-busy',String(value))
 }
 function clear(resetNative = true) {
+  window.duty?.reset()
+  window.watchDesk?.reset()
+  window.fieldKit?.reset()
+  window.shiftEnergy?.reset()
+  window.dailyReport?.reset()
   window.fieldOps.reset()
   window.workOrders.reset()
   window.linkMonitor.reset()
@@ -678,6 +684,7 @@ $('alertSettings').onclick = () => window.HuinengAlerts.settings()
 $('previewAlert').onclick = () => window.HuinengAlerts.preview()
 window.onHuinengOpenAlarms = () => {
   if (!feed || sample || !session) return
+  window.watchDesk?.reset()
   if (selected) closeSheet()
   switchTab('alarms',true)
   refresh()
@@ -731,6 +738,7 @@ function analysis() {
   const first = primaryPoint(points)
   const power = points.some(p => p.unit === 'kW')
   const energy = power && sitePermission('analysis.view','monitor.view','devices.view')
+  $('reportsNav').hidden = !energy || !points.some(p=>p.unit==='kW' && p.id.length<=64 && /^[a-zA-Z0-9_-]+[.][a-zA-Z0-9_-]+$/.test(p.id))
   const modes = {power,energy,compare:true,phase:window.phasePanel.available(points),quality:window.powerQuality.available(points)}
   if (!modes[analysisMode]) {
     resetAnalysis()
@@ -796,6 +804,13 @@ function render() {
     (visible.at ? date(visible.at)+' 更新' : visible.error ? '请重试' : '正在同步…')
   ;({overview,spatial:window.tablet.spatial,devices:devicesView,points:pointsView,analysis,alarms:alarmsView,profile})[tab]()
   window.tablet.update()
+  $('dutyHome').hidden = !sitePermission('alarms.view','inspections.view','workorders.view')
+  window.watchDesk?.update()
+  window.duty?.sync()
+  window.fieldKit?.sync()
+  window.shiftEnergy?.update()
+  window.dailyReport?.sync()
+  $('scanDevice').hidden = sample || !window.HuinengNative?.scanSite || !allPoints().length
   if (tab === 'profile') window.onHuinengAlerts()
   if (selected) details()
   if (!sample) scheduleExpiry()
@@ -834,7 +849,14 @@ nav.querySelectorAll('button').forEach(b => { b.onclick = () => switchTab(b.data
 function filter() { limit = 60; render(); $('content').scrollTop = 0 }
 $('deviceSearch').oninput = $('alarmSearch').oninput = $('search').oninput = filter
 $('device').onchange = $('quality').onchange = $('level').onchange = $('status').onchange = filter
+for (const b of $('watchTools').children) b.onclick = ()=>window.watchDesk.open(b.dataset.watch)
+$('dailyReportOpen').onclick = ()=>window.dailyReport.open()
+$('shiftReport').onclick = ()=>window.shiftEnergy.open()
+$('scanDevice').onclick = ()=>window.fieldKit.open('scanner')
+$('dutyHome').onclick = ()=>window.duty.open('queue')
 window.onHuinengBack = () => {
+  if (window.fieldKit?.back() || window.duty?.back() || window.dailyReport?.back() ||
+      window.shiftEnergy?.back() || (!selected && window.watchDesk?.back())) return true
   if (window.fieldOps.guard(detailBack)) return true
   if (selected) detailBack()
   else if (feed && tab === 'alarms' && !window.fieldOps.is('events')) window.fieldOps.events()

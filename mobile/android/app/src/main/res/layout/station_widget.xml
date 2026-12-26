@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/widget_panel" android:orientation="vertical"
+    android:layout_width="match_parent" android:layout_height="match_parent"
+    android:background="@drawable/widget_background" android:gravity="center_vertical"
+    android:paddingHorizontal="14dp" android:paddingVertical="8dp">
+    <LinearLayout android:orientation="horizontal" android:gravity="center_vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <ImageView android:layout_width="32dp" android:layout_height="32dp"
+            android:layout_marginStart="-7dp" android:src="@drawable/ic_energy"
+            android:importantForAccessibility="no" />
+        <TextView android:id="@+id/widget_site" android:layout_width="0dp"
+            android:layout_weight="1" android:layout_height="wrap_content"
+            android:text="汇能智能" android:textColor="#F3F7FF" android:textSize="15sp"
+            android:maxLines="1" android:ellipsize="end" android:textStyle="bold" />
+        <TextView android:id="@+id/widget_source" android:layout_marginStart="8dp"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:text="打开应用连接站点" android:textSize="12sp" android:textColor="#8FC8FF" />
+    </LinearLayout>
+    <LinearLayout android:orientation="horizontal" android:layout_marginTop="4dp"
+        android:layout_width="match_parent" android:layout_height="wrap_content">
+        <LinearLayout android:orientation="vertical" android:layout_width="0dp"
+            android:layout_height="wrap_content" android:layout_weight="1">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="站点负荷 · kW" android:textSize="12sp" android:textColor="#B8CBDE" />
+            <TextView android:id="@+id/widget_load" android:layout_width="match_parent"
+                android:layout_height="32dp" android:maxLines="1" android:gravity="center_vertical"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp"
+                android:autoSizeMaxTextSize="24sp" android:autoSizeStepGranularity="1sp"
+                android:text="—" android:textSize="24sp" android:textStyle="bold" android:textColor="#F3F7FF" />
+            <TextView android:id="@+id/widget_received" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:singleLine="true"
+                android:text="等待数据" android:textSize="11sp" android:textColor="#B8CBDE" />
+        </LinearLayout>
+        <TextView android:layout_width="1dp" android:layout_height="match_parent"
+            android:layout_marginHorizontal="12dp" android:background="#38516B" />
+        <LinearLayout android:id="@+id/widget_alarm_panel" android:orientation="vertical"
+            android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1">
+            <TextView android:layout_width="match_parent" android:layout_height="wrap_content"
+                android:text="未恢复告警 ›" android:textSize="12sp" android:textColor="#B8CBDE" />
+            <TextView android:id="@+id/widget_alarms" android:layout_width="match_parent"
+                android:layout_height="32dp" android:maxLines="1" android:gravity="center_vertical"
+                android:autoSizeTextType="uniform" android:autoSizeMinTextSize="12sp"
+                android:autoSizeMaxTextSize="24sp" android:autoSizeStepGranularity="1sp"
+                android:text="—" android:textSize="24sp" android:textStyle="bold" android:textColor="#F3F7FF" />
+            <TextView android:id="@+id/widget_checked" android:layout_width="match_parent"
+                android:layout_height="wrap_content" android:singleLine="true"
+                android:text="等待数据" android:textSize="11sp" android:textColor="#B8CBDE" />
+        </LinearLayout>
+    </LinearLayout>
+</LinearLayout>

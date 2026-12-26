@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="station_widget_title">汇能 · 站点概览</string>
+    <string name="station_widget_description">显示授权账号的站点负荷和未恢复告警，点按进入应用。</string>
+</resources>

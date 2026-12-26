@@ -8,6 +8,15 @@ public final class StationPolicyTest {
 
     public static void main(String[] args) {
         String base = "/api/history?point=";
+        expect(true, "GET", base+"in1.p&hours=1&end=1790000000000");
+        expect(true, "GET", base+"in1.p&hours=168&resolution=5m");
+        expect(false, "GET", base+"in1.p&hours=168&end=1790000000000");
+        expect(false, "GET", base+"in1.p&hours=1&end=0&extra=4");
+        expect(true, "GET", "/api/workorders/photos?id=WO-01&photo=PH-05");
+        expect(false, "GET", "/api/inspection-records/photos?id=WO-01");
+        expect(false, "POST", "/api/workorders/photos?id=WO-01");
+        expect(true, "POST", "/api/handovers");
+        expect(false, "GET", "/api/field-events?cursor=");
         String longest = new String(new char[62]).replace('\0', 'x') + ".p";
         for (String point : new String[]{"in1.p", "hv-spare.thdu", "pv2.irr", "ess1.soc", "M_4.u_A", longest}) {
             for (int hours : new int[]{1, 6, 24, 168}) {

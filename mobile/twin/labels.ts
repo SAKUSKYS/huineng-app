@@ -36,7 +36,7 @@ export function labelLayer(canvas: HTMLCanvasElement) {
         ctx.moveTo(mid, via)
         ctx.lineTo(mid, via + (py - via) * .26)
         ctx.lineTo(px, py)
-        ctx.strokeStyle = 'rgba(172,224,255,.62)'
+        ctx.strokeStyle = device.fault ? device.color : 'rgba(172,224,255,.62)'
         ctx.lineWidth = 1
         ctx.stroke()
         ctx.beginPath()
@@ -48,11 +48,11 @@ export function labelLayer(canvas: HTMLCanvasElement) {
         if (alpha > .82) boxes.push({ x, y, width: w, id: device.id })
         ctx.fillStyle = 'rgba(9,32,53,.94)'
         ctx.fillRect(x, y, w, 40)
-        ctx.strokeStyle = 'rgba(140,199,237,.37)'
+        ctx.strokeStyle = device.fault ? device.color : 'rgba(140,199,237,.37)'
         ctx.strokeRect(x + .5, y + .5, w - 1, 39)
         ctx.textAlign = 'left'
         ctx.font = '600 11px sans-serif'
-        ctx.fillStyle = '#c4d8ef'
+        ctx.fillStyle = device.fault ? device.color : '#c4d8ef'
         ctx.fillText(device.label, x + 7, y + 15, w - 23)
         ctx.beginPath()
         ctx.arc(x + w - 10, y + 11, 3, 0, Math.PI * 2)

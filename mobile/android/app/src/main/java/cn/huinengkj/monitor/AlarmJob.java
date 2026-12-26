@@ -27,6 +27,10 @@ public final class AlarmJob extends JobService {
         return owner.get() == watch;
     }
 
+    static AlarmWatch owner() {
+        return owner.get();
+    }
+
     static boolean schedule(Context context, AlarmWatch watch) {
         if (owner.get() != watch) return false;
         JobInfo job = new JobInfo.Builder(ID, new ComponentName(context, AlarmJob.class))
@@ -52,6 +56,7 @@ public final class AlarmJob extends JobService {
         AlarmWatch watch = owner.get();
         if (watch == null) {
             // The OS reclaimed the app. No authenticated session can survive that.
+            StationWidget.render(this, null, null);
             cancel(this);
             return false;
         }

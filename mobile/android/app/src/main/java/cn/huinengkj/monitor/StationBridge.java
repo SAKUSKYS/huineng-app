@@ -53,29 +53,170 @@ public final class StationBridge {
     interface AlertSink {
         void accept(String key, JSONArray events);
         void clear();
+        default void session(String key, JSONObject user, boolean alarms, boolean orders, boolean plans, long expires) {}
+        default void feed(String key, String path, JSONObject data, int status) {}
+        default boolean wants(String path, boolean background) { return false; }
     }
     volatile AlertSink watch;
 
     private void stopAlerts() {
         if (watch != null) watch.clear();
+        cancelEvents();
     }
 
-    // Use the existing in-memory ticket. A scheduled check never reauthenticates or binds a site.
-    synchronized void pollAlarms(Runnable done) {
+    private void cancelEvents() {
+        HttpURLConnection old = listener;
+        if (old != null) {
+            listener = null;
+            new Thread(old::disconnect, "stop-listener").start();
+        }
+    }
+
+    interface Vault {
+        String encrypt(String key, String plain) throws Exception;
+        String decrypt(String key, String stored) throws Exception;
+    }
+    Vault vault;
+    Consumer<Boolean> wall;
+    @JavascriptInterface public void setWallMode(boolean shown) {
+        if (!closed && wall != null) wall.accept(shown);
+    }
+
+    private String localKey(String field) {
+        if (closed || active == null || !active.verified || active.changing || active.favoritesKey == null
+                || active.expires <= SystemClock.elapsedRealtime()) return null;
+        if (!"wall".equals(field) && !("drafts".equals(field) && active.viewInspections)) return null;
+        return field + "." + active.favoritesKey;
+    }
+
+    @JavascriptInterface public synchronized String getPreference(String field) {
+        String key = localKey(field);
+        if (key == null) return "";
+        String value = preferences.getString(key, "");
+        if (value.isEmpty() || !"drafts".equals(field)) return value;
+        try { return vault.decrypt(key, value); }
+        catch (Exception unavailable) { return null; }
+    }
+
+    @JavascriptInterface public synchronized boolean putPreference(String field, String json) {
+        String key = localKey(field);
+        boolean drafts = "drafts".equals(field);
+        if (key == null || json == null || json.length() > (drafts ? 240000 : 8192)) return false;
+        try {
+            if (drafts && !(active.manageInspections || preview(active))) return false;
+            if (json.isEmpty()) return preferences.edit().remove(key).commit();
+            return preferences.edit().putString(key, drafts ? vault.encrypt(key, json) : json).commit();
+        } catch (Exception unavailable) { return false; }
+    }
+
+    @JavascriptInterface public synchronized String savedSites() {
+        if (closed) return "[]";
+        try {
+            JSONArray sites = new JSONArray(preferences.getString("sites", "[]"));
+            if (sites.length() == 0 && !savedStation().isEmpty()) sites.put(new JSONObject(savedStation()));
+            return sites.toString();
+        } catch (JSONException invalid) { return "[]"; }
+    }
+
+    @JavascriptInterface public synchronized boolean removeSite(String address) {
+        if (closed || address == null || (active != null && active.origin.equals(address))) return false;
+        try {
+            if (!savedStation().isEmpty() && new JSONObject(savedStation()).getString("origin").equals(address)) return false;
+            JSONArray sites = new JSONArray(savedSites()), next = new JSONArray();
+            for (int i = 0; i < sites.length(); i++) {
+                JSONObject item = sites.getJSONObject(i);
+                if (!address.equals(item.getString("origin"))) next.put(item);
+            }
+            return next.length() < sites.length() && preferences.edit().putString("sites", next.toString()).commit();
+        } catch (JSONException invalid) { return false; }
+    }
+
+    // Background reads are observation-only. They never populate the write guards.
+    synchronized void pollAlarms(boolean background, Runnable done) {
         Session ticket = active;
         if (closed || ticket == null || ticket.favoritesKey == null || ticket.changing
-                || ticket.expires <= SystemClock.elapsedRealtime()) {
+                || ticket.expires <= SystemClock.elapsedRealtime() || watch == null) {
             stopAlerts();
             done.run();
             return;
         }
+        Set<String> paths = new LinkedHashSet<>();
+        if (ticket.viewAlarms && watch.wants(ALARMS, background)) paths.add(ALARMS);
+        if (ticket.viewOrders && watch.wants(ORDERS, background)) paths.add(ORDERS);
+        if (ticket.viewInspections && watch.wants(PLANS, background)) paths.add(PLANS);
+        if (watch.wants(TELEMETRY, background)) paths.add(TELEMETRY);
+        if (paths.isEmpty()) { done.run(); return; }
+        java.util.concurrent.atomic.AtomicInteger left = new java.util.concurrent.atomic.AtomicInteger(paths.size());
         long until = Math.min(ticket.expires, SystemClock.elapsedRealtime() + DEADLINE_MS);
+        for (String path : paths) {
+            try {
+                workers.execute(() -> {
+                    try { exchange(-1, ticket, ticket, path, null, until, null, null); }
+                    finally { if (left.decrementAndGet() == 0) done.run(); }
+                });
+            } catch (RejectedExecutionException busy) { if (left.decrementAndGet() == 0) done.run(); }
+        }
+    }
+
+    private volatile HttpURLConnection listener;
+    synchronized void waitEvents(String cursor, Consumer<String> done) {
+        if (cursor == null) { cancelEvents(); return; }
+        Session ticket = active;
+        if (closed || ticket == null || ticket.favoritesKey == null || ticket.changing ||
+                ticket.expires <= SystemClock.elapsedRealtime() || !cursor.matches("(?:[a-f0-9]{32})?")) {
+            done.accept(null);
+            return;
+        }
         try {
             workers.execute(() -> {
-                try { exchange(-1, ticket, ticket, ALARMS, null, until, null, null); }
-                finally { done.run(); }
+                String result = null;
+                HttpURLConnection conn = null;
+                try {
+                    if (active != ticket || closed) return;
+                    long until = Math.min(ticket.expires, SystemClock.elapsedRealtime() + 28500);
+                    conn = (HttpURLConnection) new URL(ticket.origin + "/api/field-events?cursor=" + cursor).openConnection();
+                    listener = conn;
+                    conn.setInstanceFollowRedirects(false);
+                    conn.setUseCaches(false);
+                    conn.setConnectTimeout(Math.min(3500, remaining(until)));
+                    conn.setReadTimeout(Math.min(24500, remaining(until)));
+                    conn.setRequestProperty("Cache-Control", "no-store");
+                    conn.setRequestProperty("Origin", ticket.origin);
+                    conn.setRequestProperty("Accept", "application/json");
+                    if (ticket.cookie != null) conn.setRequestProperty("Cookie", ticket.cookie);
+                    int status = conn.getResponseCode();
+                    if (status == 401) {
+                        synchronized (this) {
+                            if (active == ticket) { active = null; stopAlerts(); }
+                        }
+                    } else if (status == 403 || status == 404 || status == 405) result = "";
+                    else if (status == 200 && conn.getContentType() != null
+                            && "application/json".equalsIgnoreCase(conn.getContentType().split(";", 2)[0].trim())) {
+                        try (InputStream stream = conn.getInputStream()) {
+                            String value = read(stream, until).optString("cursor");
+                            if (value.matches("[a-f0-9]{32}")) result = value;
+                        }
+                    }
+                } catch (IOException | RuntimeException | JSONException unavailable) {
+                    // A broken listener does not prove the account is no longer valid.
+                } finally {
+                    if (listener == conn) listener = null;
+                    if (conn != null) conn.disconnect();
+                    if (!closed && active == ticket) {
+                        if (ticket.expires <= SystemClock.elapsedRealtime()) stopAlerts();
+                        else done.accept(result);
+                    }
+                }
             });
-        } catch (RejectedExecutionException busy) { done.run(); }
+        } catch (RejectedExecutionException busy) { done.accept(null); }
+    }
+
+    private void notifyFeed(Session ticket, String path, JSONObject data, int status) {
+        if (watch == null || active != ticket || ticket.favoritesKey == null || ticket.changing) return;
+        if (ALARMS.equals(path) && status == 200 && data != null && data.optJSONArray("events") != null)
+            watch.accept(ticket.favoritesKey, data.optJSONArray("events"));
+        else if (ALARMS.equals(path) || TELEMETRY.equals(path) || ORDERS.equals(path) || PLANS.equals(path))
+            watch.feed(ticket.favoritesKey, path, data, status);
     }
 
     // A new identity invalidates older requests even when returning to the same host and port.
@@ -162,7 +303,12 @@ public final class StationBridge {
         try {
             if (!active.origin.equals(origin(address, debug))) return false;
             String record = stationRecord(active.origin, name, debug);
-            return preferences.edit().putString("station", record).commit();
+            JSONArray old = new JSONArray(savedSites()), sites = new JSONArray().put(new JSONObject(record));
+            for (int i = 0; i < old.length() && sites.length() < 24; i++) {
+                JSONObject item = old.getJSONObject(i);
+                if (!active.origin.equals(item.getString("origin"))) sites.put(item);
+            }
+            return preferences.edit().putString("station", record).putString("sites", sites.toString()).commit();
         } catch (IllegalArgumentException | JSONException invalid) {
             return false;
         }
@@ -300,7 +446,7 @@ public final class StationBridge {
 
     @JavascriptInterface
     public synchronized void request(String input) {
-        if (closed || input == null || input.length() > 16384) return;
+        if (closed || input == null || input.length() > 360000) return;
         long id = -1;
         try {
             JSONObject req = new JSONObject(input);
@@ -310,7 +456,8 @@ public final class StationBridge {
             if (id < 0 || id > 9007199254740991L || ((Number) number).doubleValue() != id) return;
             String path = req.getString("path");
             String method = req.getString("method");
-            if (!allowed(method, path)) throw new IllegalArgumentException();
+            if (!allowed(method, path) || (input.length() > 16384 && !ORDER_PHOTOS.equals(path)
+                    && !VISIT_PHOTOS.equals(path))) throw new IllegalArgumentException();
             String origin = origin(req.getString("origin"), debug);
             if (active == null || !origin.equals(active.origin) || active.expires <= SystemClock.elapsedRealtime()) {
                 stopAlerts();
@@ -335,12 +482,25 @@ public final class StationBridge {
             boolean orderPost = orderWrite(path) && "POST".equals(method);
             boolean planPost = inspectionWrite(path) && "POST".equals(method);
             boolean signedIn = previous.verified && previous.favoritesKey != null;
+            boolean field = fieldRoute(path);
+            boolean fieldPost = field && "POST".equals(method);
+            if (field) {
+                boolean visit = path.startsWith(VISIT_PHOTOS);
+                boolean view = visit ? previous.viewInspections : previous.viewOrders;
+                boolean manage = visit ? previous.manageInspections : previous.manageOrders;
+                if (!signedIn || !view || (fieldPost && (!manage && !preview(previous)
+                        || previous.pendingId >= 0 || (HANDOVERS.equals(path) && previous.csrf == null)))) {
+                    reply(id, 403, error("请核对当前账号权限和连接状态。"));
+                    return;
+                }
+            }
             if (inspectionRoute(path) && !(signedIn && previous.viewInspections)) {
                 reply(id, 403, error("当前账号无权查看本站巡检。"));
                 return;
             }
             boolean energy = path.startsWith(ENERGY)
-                    || (path.startsWith("/api/history?") && path.endsWith("&hours=168"));
+                    || (path.startsWith("/api/history?") && (path.contains("&hours=168")
+                    || path.contains("&end=")));
             if (energy && !(signedIn && previous.viewEnergy)) {
                 reply(id, 403, error("当前账号无权查看本站能源历史。"));
                 return;
@@ -360,7 +520,10 @@ public final class StationBridge {
                 return;
             }
             byte[] payload;
-            if (orderPost || planPost) {
+            if (fieldPost) {
+                validateField(path, body);
+                payload = body.toString().getBytes(StandardCharsets.UTF_8);
+            } else if (orderPost || planPost) {
                 if (planPost) validateInspection(path, body);
                 else validateOrder(path, body);
                 if (planPost && !previous.inspections.current(body)) {
@@ -373,7 +536,7 @@ public final class StationBridge {
                 }
                 payload = body.toString().getBytes(StandardCharsets.UTF_8);
             } else payload = payload(path, req);
-            if (operation) previous.pendingId = id;
+            if (operation || fieldPost) previous.pendingId = id;
             else if (payload != null) {
                 stopAlerts();
                 // Invalidate outstanding reads before sending a mutation. Logout clears even offline.
@@ -390,13 +553,41 @@ public final class StationBridge {
             try {
                 workers.execute(() -> exchange(requestId, ticket, previous, path, payload, until, access, reference));
             } catch (RejectedExecutionException busy) {
-                if (operation) ticket.pendingId = -1;
+                if (operation || fieldPost) ticket.pendingId = -1;
                 else ticket.changing = false;
                 if (payload != null) Arrays.fill(payload, (byte) 0);
                 fail(id, "请求过多，请稍后重试。");
             }
         } catch (IllegalArgumentException | JSONException badInput) {
             if (id >= 0) fail(id, "请检查站点地址、请求路径和参数。");
+        }
+    }
+
+    private static void validateField(String path, JSONObject body) throws JSONException {
+        if (body == null) throw new IllegalArgumentException();
+        if (HANDOVERS.equals(path)) {
+            if (body.has("id")) {
+                if (body.length() != 2 || !textField(body,"id",18,true).matches("HB-[0-9]{1,15}"))
+                    throw new IllegalArgumentException();
+                textField(body,"receipt",300,true);
+            } else {
+                if (body.length() != 5 || !textField(body,"requestId",48,true).matches("[A-Za-z0-9-]{12,48}"))
+                    throw new IllegalArgumentException();
+                textField(body,"recipient",40,true);
+                textField(body,"note",1000,true);
+                textField(body,"shift",4,true);
+                JSONArray ids = body.getJSONArray("items");
+                if (ids.length() > 40) throw new IllegalArgumentException();
+                for (int i = 0; i < ids.length(); i++)
+                    if (!ORDER_ID.matcher(ids.getString(i)).matches()) throw new IllegalArgumentException();
+            }
+        } else {
+            boolean visit = VISIT_PHOTOS.equals(path);
+            if (body.length() != 3 || !(visit ? RECORD_ID : ORDER_ID).matcher(textField(body,"id",18,true)).matches()
+                    || !textField(body,"stage",8,true).matches(visit ? "巡检" : "现场|维修前|维修后"))
+                throw new IllegalArgumentException();
+            String image = body.getString("image");
+            if (image.length() > 349528 || !image.startsWith("/9j/")) throw new IllegalArgumentException();
         }
     }
 
@@ -539,7 +730,7 @@ public final class StationBridge {
             conn.setRequestProperty("Accept", "application/json");
             conn.setRequestProperty("Cache-Control", "no-store");
             if (switchRoute(path) || (payload != null && preview(previous)
-                    && (alarmWrite(path) || orderWrite(path) || inspectionWrite(path))))
+                    && (alarmWrite(path) || orderWrite(path) || inspectionWrite(path) || fieldRoute(path))))
                 conn.setRequestProperty("X-Role", "operator");
             if (previous.cookie != null) conn.setRequestProperty("Cookie", previous.cookie);
             if (payload != null) {
@@ -598,6 +789,10 @@ public final class StationBridge {
                     if (status == 401) {
                         stopAlerts();
                         next = new Session(ticket.origin);
+                    } else if (id < 0) {
+                        notifyFeed(ticket, path, data, status);
+                        answered = true;
+                        return;
                     } else if (rejectedFeed) {
                         next.visiblePoints = null;
                         next.simulation = next.model = false;
@@ -633,6 +828,11 @@ public final class StationBridge {
                             }
                         }
                         next.visiblePoints = null;
+                        if (watch != null) {
+                            if (next.favoritesKey == null) stopAlerts();
+                            else watch.session(next.favoritesKey, user, next.viewAlarms, next.viewOrders,
+                                    next.viewInspections, next.expires);
+                        }
                     } else if (status == 200 && TELEMETRY.equals(path) && next.favoritesKey != null) {
                         next.visiblePoints = visiblePoints(data.optJSONArray("points"));
                         next.simulation = next.visiblePoints != null && "simulation".equals(data.optString("source"));
@@ -640,6 +840,8 @@ public final class StationBridge {
                         next.model = next.simulation && link != null && "simulation".equals(link.optString("mode"))
                                 && !link.optString("gatewayId").isEmpty()
                                 && (link.optJSONArray("channels") == null || link.getJSONArray("channels").length() == 0);
+                    } else if (fieldRoute(path)) {
+                        // Attachments have no effect on work order or inspection revisions.
                     } else if (inspectionRoute(path)) {
                         if (status == 403 || status == 404 || status >= 500) {
                             next.inspections = new InspectionAccess();
@@ -671,11 +873,9 @@ public final class StationBridge {
                             rememberOrder(next, data);
                         }
                     } else if (ALARMS.equals(path)) {
-                        if (status >= 400 && status < 500) stopAlerts();
                         next.alarmIds.clear();
                         JSONArray alarms = data.optJSONArray("events");
                         if (status == 200 && next.favoritesKey != null && alarms != null) {
-                            if (watch != null) watch.accept(next.favoritesKey, alarms);
                             for (int i = 0; i < alarms.length(); i++) {
                                 JSONObject alarm = alarms.optJSONObject(i);
                                 if (alarm != null) next.alarmIds.add(alarm.optString("id"));
@@ -683,6 +883,7 @@ public final class StationBridge {
                         }
                     }
                     active = next;
+                    if (payload == null && status != 401) notifyFeed(next, path, data, status);
                 }
                 if (ticket.pendingId == id && payload != null) ticket.pendingId = -1;
                 if (payload != null && path.startsWith(SESSION)) ticket.changing = false;
@@ -699,6 +900,9 @@ public final class StationBridge {
         } catch (IOException | RuntimeException unavailable) {
             // Never return exception messages, response bodies, cookies or passwords to logcat.
         } finally {
+            if (!answered && payload == null) {
+                synchronized (this) { notifyFeed(ticket, path, null, 0); }
+            }
             // A lost reply does not prove the station rolled back. Require a fresh read before retrying.
             if (!answered && access != null) {
                 synchronized (this) {

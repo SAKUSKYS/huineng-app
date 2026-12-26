@@ -272,6 +272,7 @@ window.workOrders = (() => {
   }
   return { start, reset, canRead, canWrite, valid, statuses, priorities, tag, offline, open,
     panel:showMode, fromAlarm, reload, refresh:refreshOrders, lock, committed,
+    get data() {return {orders:rows,received,problem}},
     get devices() {return devices},
     get busy() {return writing},
     get canCreate() {return !verifyList && !problem && !!received && !loadingList},

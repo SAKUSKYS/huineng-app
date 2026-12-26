@@ -4,8 +4,93 @@
 window.tablet = (() => {
   let stripObserver, layoutPicker
   let wide, large, chosenId = null, scene, deck, importer, generation = 0, groups = new Map()
+  let locating = false, automatic = false, faults = [], highlights = new Map(), unplaced = []
   const docked = () => !!(wide && ['points','alarms','devices'].includes(tab) && selected && selected.kind !== 'switch')
-  const isModel = id => /^(in1|out[1-4]|hv-(in|spare|t1|pt)|pv\d+|ess\d+)$/.test(id)
+  const isModel = id => /^(in1|out[1-4]|hv-(in|spare|t1|pt)|(?:pv|ess)[1-9]\d{0,3})$/.test(id)
+
+  // Match by a complete point ID. A device-only alarm is safe to place only
+  // when its display name is unambiguous within the current station.
+  function deviceIndex() {
+    const devices = new Map(), names = new Map(), points = new Map(), other = []
+    for (const p of allPoints()) {
+      const id = p.id.split('.')[0]
+      if (!devices.has(id)) devices.set(id,{id,name:p.device || id,rows:[],alarms:[]})
+      const target = devices.get(id)
+      target.rows.push(p)
+      points.set(p.id,target)
+      if (p.device) names.set(p.device,names.has(p.device) && names.get(p.device)!==target ? null : target)
+    }
+    for (const alarm of events()) {
+      if (alarm.end != null) continue
+      const target = alarm.pointId ? points.get(alarm.pointId) : names.get(alarm.device)
+      if (target) target.alarms.push(alarm)
+      else other.push(alarm)
+    }
+    for (const item of devices.values()) {
+      const {rows,alarms} = item
+      item.status = statusFor(rows)
+      const issue = rows.find(p=>!reason(p) && p.quality==='alarm')
+      const missing = rows.find(p=>reason(p))
+      const alarm = !alarmFeed.error && alarms.sort((a,b)=>b.level-a.level || b.start-a.start)[0]
+      if (alarm || issue) {
+        item.fault = 'alarm'
+        item.priority = Number(alarm?.level || 1) + 1
+        item.time = alarm?.start || 0
+        item.note = alarm?.message || (issue?.name || '测点')+'越限'
+      } else if (missing) {
+        item.fault = 'stale'
+        item.priority = 1
+        item.time = 0
+        item.note = reason(missing)+' · '+(rows.length-item.status.count)+' 个测点失效'
+      }
+    }
+    return {devices,other}
+  }
+  function locateFaults() {
+    if (!large || !feed) return
+    automatic = locating = true
+    switchTab('spatial')
+  }
+  function exitFaults() {
+    if (!locating) return false
+    automatic = locating = false
+    choose(null)
+    if (!deck) spatial()
+    return true
+  }
+  function faultList() {
+    const box = el('div','tw-faults')
+    const heading = el('div','tw-follow')
+    const follow = button('','自动定位',()=>{
+      automatic = !automatic
+      update()
+    })
+    follow.setAttribute('aria-pressed',String(automatic))
+    heading.append(el('h3','','故障定位'),follow,button('link','退出',exitFaults))
+    box.append(heading)
+    const meta = el('small','tw-source',source()+' · 最后接收 '+date(gateway().lastReceivedAt || feed.at,true))
+    if (feed.error) meta.append(' · 连接中断')
+    if (alarmFeed.error) meta.append(' · 告警更新失败')
+    box.append(meta)
+    if (!faults.length && !unplaced.length) {
+      box.append(el('p','empty',!feed.data ? feed.error || '等待站点数据' :
+        !groups.size ? '暂无匹配的设备模型' : '当前无可定位的异常'))
+    }
+    for (const item of faults) {
+      const b = button('tw-locate','',()=>choose(item.id))
+      b.dataset.fault = item.id
+      b.setAttribute('aria-pressed',String(chosenId===item.id))
+      const info = el('div')
+      info.append(el('strong','',item.name),el('small',item.fault==='alarm'?'urgent':'warn',item.note))
+      b.append(info,icon('fit'))
+      box.append(b)
+    }
+    if (unplaced.length) {
+      box.append(el('small','tw-source','无匹配模型 · '+unplaced.length))
+      for (const note of unplaced) box.append(el('p','tw-unplaced',note))
+    }
+    return box
+  }
   function layoutSheet() {
     const previous = document.querySelector('#content .row.current')
     const split = docked()
@@ -64,6 +149,9 @@ window.tablet = (() => {
     deck = null
     chosenId = null
     groups.clear()
+    locating = automatic = false
+    faults = unplaced = []
+    highlights.clear()
     $('modelInspector').textContent = ''
   }
   function load() {
@@ -85,6 +173,7 @@ window.tablet = (() => {
     return b
   }
   function choose(id,animate = true) {
+    automatic = false
     chosenId = groups.has(id) ? id : null
     if (animate) scene?.select(chosenId)
     if (deck) paintData()
@@ -104,7 +193,9 @@ window.tablet = (() => {
     const home = button('tw-home','',()=>choose(null))
     home.append(icon('cube'),el('strong','','三维看板'))
     const focus = block('twFocus')
-    top.append(home,focus,tool('回到全景','refresh',()=>choose(null)),
+    const alerts = button('tw-alerts','',locateFaults)
+    alerts.id = 'twAlerts'
+    top.append(home,focus,alerts,tool('回到全景','refresh',()=>choose(null)),
       tool('缩小','minus',()=>scene?.zoom(.8)),tool('放大','plus',()=>scene?.zoom(1.25)),
       tool('展开三维看板','expand',()=>switchTab('spatial')))
     const stage = block('twinStage')
@@ -141,7 +232,7 @@ window.tablet = (() => {
     load().then(engine => {
       if (generation !== token || !stage.isConnected) return
       scene = engine.create(stage,id=>choose(id,false))
-      scene.update(modelPoints())
+      scene.update(modelPoints(),highlights)
       if (chosenId) scene.select(chosenId)
       wait.hidden = true
     }).catch(() => {
@@ -159,6 +250,12 @@ window.tablet = (() => {
     const strip = $('twDevices')
     const title = $('twFocus')
     title.textContent = rows[0]?.device || (groups.size+' 台设备')
+    const alerts = $('twAlerts')
+    alerts.hidden = locating
+    alerts.textContent = faults.length ? '异常 '+faults.length : '故障定位'
+    alerts.classList.toggle('urgent',faults.some(f=>f.fault==='alarm'))
+    alerts.classList.toggle('warn',faults.length>0 && !alerts.classList.contains('urgent'))
+    $('twinStage').dataset.focus = chosenId || ''
     const keys = Array.from(groups.keys())
     const signature = keys.join(',')
     if (strip.dataset.ids !== signature) {
@@ -175,6 +272,7 @@ window.tablet = (() => {
       const id = chip.dataset.id
       const points = groups.get(id)
       const p = primaryPoint(points)
+      chip.dataset.faultKind = highlights.get(id) || ''
       if (chip.getAttribute('aria-pressed') !== String(chosenId === id)) {
         chip.setAttribute('aria-pressed',String(chosenId === id))
         if (chosenId === id) strip.scrollLeft = chip.offsetLeft - (strip.clientWidth-chip.offsetWidth)/2
@@ -188,7 +286,8 @@ window.tablet = (() => {
     const points = rows.length ? rows : allPoints()
     const primary = primaryPoint(points)
     const alarms = rows.length ? relatedAlarms(rows[0].device,rows) : events()
-    const state = statusFor(points)
+    const state = !alarmFeed.error && alarms.some(a=>a.end==null)
+      ? {cls:'urgent',label:'未恢复告警'} : statusFor(points)
     const head = el('div','tw-caption')
     head.append(el('h3','',rows[0]?.device || '全站监测'),el('small',state.cls,state.label))
     const info = el('div','tw-details')
@@ -216,38 +315,66 @@ window.tablet = (() => {
     }
     readings.append(bar)
     for (const p of visible) readings.append(pointRow(p,''))
-    aside.replaceChildren(head,info,recent,readings)
+    aside.replaceChildren(...(locating ? [faultList()] : []),head,info,recent,readings)
     aside.scrollTop = scroll
   }
   function deviceLinkButton(device) {
     return relation('twDeviceInfo','设备详情',()=>openSheet('device',device))
   }
   function spatial() {
-    if (!allPoints().length) $('modelInspector').textContent = feed.error || '等待站点数据'
+    if (!groups.size) {
+      const panel = $('modelInspector')
+      if (locating) panel.replaceChildren(faultList())
+      else panel.textContent = feed.error || (!feed.data ? '等待站点数据' : '暂无匹配的设备模型')
+    }
   }
   function update() {
     highlightSelection()
+    if (!large || tab!=='spatial') locating = automatic = false
     if (!large || !['overview','spatial'].includes(tab)) {
       if (deck) reset()
       return
     }
-    groups.clear()
-    for (const point of allPoints()) {
-      const id = point.id.split('.')[0]
-      if (!isModel(id)) continue
-      if (!groups.has(id)) groups.set(id,[])
-      groups.get(id).push(point)
+    if (deck && !allPoints().some(p=>isModel(p.id.split('.')[0]))) {
+      const keep = locating, follow = automatic
+      reset()
+      locating = keep
+      automatic = follow
     }
+    groups.clear()
+    faults = []
+    highlights.clear()
+    const {devices,other} = deviceIndex()
+    unplaced = other.map(a=>(a.device || '站点')+' · '+a.message)
+    for (const item of devices.values()) {
+      if (isModel(item.id)) {
+        groups.set(item.id,item.rows)
+        if (item.fault) {
+          highlights.set(item.id,item.fault)
+          faults.push(item)
+        }
+      } else if (item.fault) unplaced.push(item.name+' · '+item.note)
+    }
+    faults.sort((a,b)=>b.priority-a.priority || b.time-a.time || a.id.localeCompare(b.id))
     if (!groups.size) {
-      if (deck) reset()
-      if (tab === 'spatial') $('modelInspector').textContent = feed.error || '暂无匹配的设备模型'
+      if (tab === 'spatial') spatial()
       return
     }
+    const previous = chosenId
     if (!groups.has(chosenId)) chosenId = null
+    // A station-wide outage is not evidence of a specific cabinet fault.
+    if (automatic) {
+      const top = faults[0]
+      chosenId = top && (top.fault==='alarm' || faults.length<groups.size || top.status.count ||
+        top.rows.some(p=>p.staleReason==='deviceOffline')) ? top.id : null
+    }
     if (!deck) createDeck()
     const parent = tab === 'overview' ? $('overview') : $('modelDock')
     if (deck.parentNode !== parent) parent.append(deck)
-    try { scene?.update(modelPoints()) }
+    try {
+      scene?.update(modelPoints(),highlights)
+      if (previous!==chosenId) scene?.select(chosenId)
+    }
     catch (_) {
       scene?.dispose()
       scene = null
@@ -256,5 +383,5 @@ window.tablet = (() => {
     }
     paintData()
   }
-  return {start,reset,update,layoutSheet,highlightSelection,docked,deviceLink,spatial}
+  return {start,reset,update,layoutSheet,highlightSelection,docked,deviceLink,spatial,deviceIndex,locateFaults,exitFaults}
 })()

@@ -5,7 +5,7 @@ import {
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js'
 import type { Point } from '../../src/model'
 import { applyShot, interpolateShot, readShot, type Shot } from '../../src/twin/cameraMotion'
-import { createSite, deviceIds, type Site } from './site'
+import { createSite, deviceIds, type Fault, type Site } from './site'
 import { labelLayer } from './labels'
 
 function create(host: HTMLElement, onSelect: (id: string) => void) {
@@ -149,6 +149,9 @@ function create(host: HTMLElement, onSelect: (id: string) => void) {
         request()
       }
     } else controls.update()
+    for (const device of site.devices) {
+      device.outline.visible = !!device.fault && (!selected || selected === device.id)
+    }
     renderer.render(site.stage.scene, site.stage.camera)
     labels.draw(site, width, height, labelsAlpha)
   }
@@ -181,7 +184,7 @@ function create(host: HTMLElement, onSelect: (id: string) => void) {
     renderer.renderLists.dispose()
   }
 
-  function update(points: Point[]) {
+  function update(points: Point[], faults = new Map<string, Fault>()) {
     if (disposed) return
     const ids = deviceIds(points)
     const key = ids.join(',')
@@ -224,7 +227,7 @@ function create(host: HTMLElement, onSelect: (id: string) => void) {
       resize()
     }
     if (site) {
-      site.readings(points)
+      site.readings(points, faults)
       request()
     }
   }
@@ -232,7 +235,6 @@ function create(host: HTMLElement, onSelect: (id: string) => void) {
   function select(id: string | null) {
     if (!site || disposed) return
     if (id && !site.devices.some(device => device.id === id)) id = null
-    if (id && selected === id && !inspecting) return
     selected = id
     inspecting = false
     if (width && height) fly(shot(id, false), 660)

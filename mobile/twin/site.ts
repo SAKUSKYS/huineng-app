@@ -1,4 +1,5 @@
-import { Box3, DirectionalLight, Group, Mesh, MeshBasicMaterial, Vector3, type Object3D } from 'three'
+import { Box3, Box3Helper, DirectionalLight, Group, Mesh, MeshBasicMaterial, Vector3,
+  type LineBasicMaterial, type Object3D } from 'three'
 import { cabinets } from '../../src/distributionRoom'
 import type { Point } from '../../src/model'
 import { isLivePoint } from '../../src/readingEvidence'
@@ -69,6 +70,8 @@ function assemble(ids: string[]) {
   return { subject, anchors: {}, assembly: true, direction }
 }
 
+export type Fault = 'alarm' | 'stale'
+
 function describe(group: Group) {
   const id: string = group.userData.twinId
   const box = new Box3().setFromObject(group)
@@ -82,7 +85,14 @@ function describe(group: Group) {
     if (part.userData.switchIndicator === id && part instanceof Mesh
         && part.material instanceof MeshBasicMaterial) lamps.push(part.material)
   })
-  return { id, group, box, center, anchor, upper, lamps,
+  const outline = new Box3Helper(box.clone().expandByScalar(.018))
+  const line = outline.material as LineBasicMaterial
+  outline.visible = false
+  line.transparent = true
+  line.opacity = .8
+  line.depthTest = line.depthWrite = false
+  outline.renderOrder = 50
+  return { id, group, box, center, anchor, upper, lamps, outline, line, fault: undefined as Fault | undefined,
     label: codeFor(id), value: '—', color: '#93a8ba' }
 }
 
@@ -95,6 +105,7 @@ export function createSite(ids: string[]) {
   const gridOffset = stage.grid.position.y - floor
   const devices = stage.subject.children.filter((node): node is Group =>
     node instanceof Group && ids.includes(node.userData.twinId)).map(describe)
+  for (const device of devices) stage.scene.add(device.outline)
   const screens = devices.flatMap(({ group, id }) => {
     // The Web storage template has one LCD slot. Bind that slot per group
     // before publishing it, so a second container never reads the first.
@@ -116,7 +127,7 @@ export function createSite(ids: string[]) {
     if (light instanceof DirectionalLight && light.castShadow) light.shadow.mapSize.set(1024, 1024)
   }
 
-  function readings(points: Point[]) {
+  function readings(points: Point[], faults: Map<string, Fault>) {
     const live = new Map(points.filter(point => isLivePoint(point) && !point.staleReason
       && point.time > 0 && Number.isFinite(point.time)).map(point => [point.id, point]))
     const pages = new Map(devices.map(device => [device.id, meterPages(device.id, points, live)[0]]))
@@ -129,8 +140,10 @@ export function createSite(ids: string[]) {
       const metric = live.get(id + '.' + (cabinet(id)?.key ?? 'p'))
       device.value = metric?.value == null ? '—' :
         Number(metric.value.toFixed(metric.unit === 'kW' ? 1 : 2)) + ' ' + metric.unit
-      device.color = !metric ? '#93a8ba' : points.some(p => p.id.startsWith(id + '.') &&
-        live.get(p.id)?.quality === 'alarm') ? '#ff806f' : bit === 0 ? '#ffc263' : '#43e2bc'
+      device.fault = faults.get(id)
+      device.color = device.fault === 'alarm' ? '#ff806f' : device.fault === 'stale' ? '#ffc263'
+        : !metric ? '#93a8ba' : bit === 0 ? '#ffc263' : '#43e2bc'
+      device.line.color.set(device.color)
     }
   }
   return { stage, devices, objects, screens, readings, floor, gridOffset }

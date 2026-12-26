@@ -58,6 +58,21 @@ const station = (() => {
       return named(item.origin,item.name)
     } catch (_) { return null }
   }
+  function sites() {
+    const history = new Map()
+    const last = saved()
+    if (last) history.set(last.origin,last)
+    try {
+      const items = JSON.parse(bridge.savedSites())
+      for (const item of items.slice(0,24)) {
+        try {
+          const site = named(item.origin,item.name)
+          history.set(site.origin,site)
+        } catch (_) { /* ignore obsolete station formats */ }
+      }
+    } catch (_) { /* single-site client */ }
+    return [...history.values()]
+  }
   function save(item) {
     try { return !!(bridge && bridge.saveStation && bridge.saveStation(item.origin,item.name)) }
     catch (_) { return false }
@@ -109,5 +124,5 @@ const station = (() => {
     pending.forEach((_, id) => receive(id, 0, {}))
     if (bridge && bridge.clearSession) bridge.clearSession()
   }
-  return { debug, parse, named, request, reset, saved, save, forget, favorites, setFavorites, scan }
+  return { debug, parse, named, request, reset, saved, sites, save, forget, favorites, setFavorites, scan }
 })()

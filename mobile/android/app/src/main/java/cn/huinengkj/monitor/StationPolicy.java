@@ -53,19 +53,28 @@ final class StationPolicy {
     }
 
     static boolean inspectionRoute(String path) {
-        return path.startsWith(PLANS) || path.startsWith(RECORDS);
+        return path.startsWith(PLANS) || (path.startsWith(RECORDS) && !path.startsWith(VISIT_PHOTOS));
+    }
+
+    static final String HANDOVERS = "/api/handovers";
+    static final String ORDER_PHOTOS = ORDERS + "/photos";
+    static final String VISIT_PHOTOS = RECORDS + "/photos";
+    static final Pattern PHOTO_ROUTE = Pattern.compile("/api/(?:workorders/photos[?]id=WO|inspection-records/photos[?]id=IR)-[0-9]{1,15}(?:&photo=PH-[0-9]{1,15})?");
+    static boolean fieldRoute(String path) {
+        return HANDOVERS.equals(path) || path.startsWith(ORDER_PHOTOS) || path.startsWith(VISIT_PHOTOS);
     }
 
     static final String ENERGY = "/api/energy-history?hours=";
 
     // Customer point IDs are ASCII device.measure pairs. encodeURIComponent leaves them unchanged.
     private static final Pattern HISTORY = Pattern.compile(
-            "/api/history\\?point=([A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)&hours=(?:1|6|24|168)");
+            "/api/history\\?point=([A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)&hours=(?:(?:1|6)(?:&end=[1-9][0-9]{11,15})?|24|168(?:&resolution=5m)?)");
 
     static boolean allowed(String method, String path) {
         if ("GET".equals(method)) {
             if (SESSION.equals(path) || "/api/telemetry".equals(path) || ALARMS.equals(path) || CONTROL.equals(path)) return true;
             if (path == null) return false;
+            if (HANDOVERS.equals(path) || PHOTO_ROUTE.matcher(path).matches()) return true;
             if (ORDERS.equals(path) || PLANS.equals(path) || RECORDS.equals(path)
                     || (ENERGY + "24").equals(path) || (ENERGY + "168").equals(path)) return true;
             if (path.startsWith(PLAN_DETAIL)) return PLAN_ID.matcher(path.substring(PLAN_DETAIL.length())).matches();
@@ -77,6 +86,7 @@ final class StationPolicy {
         }
         return "POST".equals(method)
                 && (LOGIN.equals(path) || LOGOUT.equals(path) || PASSWORD.equals(path) || alarmWrite(path)
+                || ORDER_PHOTOS.equals(path) || VISIT_PHOTOS.equals(path) || HANDOVERS.equals(path)
                 || orderWrite(path) || inspectionWrite(path) || switchRoute(path));
     }
 

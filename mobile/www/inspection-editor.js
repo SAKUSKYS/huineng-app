@@ -45,15 +45,34 @@ window.inspectionEditor = (() => {
   function checklist(text) {
     return text.split(/\r?\n/).map(s=>s.trim()).filter(Boolean)
   }
-  function review(form,p,changed) {
+  function review(form,p,changed,savedLocally) {
     const items=checklist(p.checklist)
-    const answers=new Array(items.length).fill('')
+    const kit=window.fieldKit
+    const saved=kit.getDraft(p)
+    const answers=saved?.answers.length===items.length ? saved.answers.slice() : new Array(items.length).fill('')
+    let offlineAt=saved?.offlineAt || 0
     const status=el('div','ip-review-status')
     status.setAttribute('role','status')
     form.append(status)
     const list=el('div','ip-checks')
     form.append(list)
     const note=field(form,'巡检说明','note','','textarea',1000)
+    if (kit.canDraft()) {
+      const last=el('small','',saved?'草稿 · '+date(saved.at,true):'')
+      note.value=saved?.note || ''
+      const save=action('saveDraft','保存到本机',()=>{
+        if (window.workOrders.offline() || api().data.problem) offlineAt ||= Date.now()
+        const ok=kit.saveDraft(p,answers,note.value,offlineAt)
+        last.textContent=ok?'已存本机 · '+date(Date.now(),true):'保存失败，请检查存储或清理旧草稿。'
+        last.classList.toggle('warn',!ok)
+        sync()
+        if (ok) savedLocally()
+      },'link')
+      const tools=el('div','fk-line')
+      last.setAttribute('role','status')
+      tools.append(save,last)
+      form.append(tools)
+    }
     function answer(index,value) {
       answers[index]=value
       for (const b of list.children[index].querySelectorAll('button')) b.setAttribute('aria-pressed',String(value===b.dataset.answer))
@@ -67,7 +86,7 @@ window.inspectionEditor = (() => {
         const option=button('',label,()=>answer(index,key))
         option.type='button'
         option.dataset.answer=key
-        option.setAttribute('aria-pressed','false')
+        option.setAttribute('aria-pressed',String(answers[index]===key))
         line.append(option)
       }
       list.append(line)
@@ -86,7 +105,8 @@ window.inspectionEditor = (() => {
       const bad=answers.flatMap((s,i)=>s==='abnormal'?[i+1]:[])
       const input=note.value.trim()
       if (bad.length && !input) return null
-      const message=bad.length && items.length>1 ? '异常项 '+bad.join('、')+'\n'+input : input
+      const record=bad.length && items.length>1 ? '异常项 '+bad.join('、')+'\n'+input : input
+      const message=offlineAt?('离线巡检 · 本机记录 '+date(offlineAt,true)+'\n'+record).trim():record
       if (message.length>1000) {
         status.textContent='异常项编号和说明合计超出 '+(message.length-1000)+' 字'
         return null
@@ -144,7 +164,8 @@ window.inspectionEditor = (() => {
       const offline=window.workOrders.offline() || !!service.data.problem
       const locked=busy || blocked || denied || service.blocked() || stale || !service.canWrite()
       controls.hidden=!!form || !item || denied || isVisit() || !service.canWrite()
-      for (const control of controls.children) control.disabled=locked
+      const local=offline && !busy && !blocked && !denied && !stale && !service.busy && window.fieldKit.canDraft()
+      for (const control of controls.children) control.disabled=locked && !(control.id==='ipRun' && local)
       reload.hidden=!!(isNew() || form) && !blocked && !stale
       reload.disabled=busy || service.busy
       reload.firstChild.textContent=isNew()?'核对计划列表':blocked || stale?'重新核对':'刷新详情'
@@ -173,7 +194,8 @@ window.inspectionEditor = (() => {
       draw()
     }
     function begin(next) {
-      if (form || busy || !service.canWrite() || blocked || service.blocked()) return
+      if (form || busy || !service.canWrite() || blocked ||
+          (service.blocked() && (next!=='run' || !window.fieldKit.canDraft()))) return
       mode=next
       dirty=false
       status=''
@@ -182,7 +204,7 @@ window.inspectionEditor = (() => {
       form.id='ipForm'
       const caption={create:'创建计划',edit:'保存修改',toggle:item?.active?'确认暂停':'确认恢复',run:'提交巡检'}[mode]
       const change=()=>{ dirty=true; sync() }
-      if (mode==='run') readAnswers=review(form,item,change)
+      if (mode==='run') readAnswers=review(form,item,change,()=>{dirty=false;sync()})
       else if (mode==='toggle') form.append(el('p','','确认'+(item.active?'暂停':'恢复')+'「'+item.name+'」？'))
       else renderPlan(form,item,selection.id)
       const footer=el('div','wo-footer')
@@ -224,6 +246,8 @@ window.inspectionEditor = (() => {
         head.prepend(el('span','wo-tag ip-'+item.result,item.result==='abnormal'?'异常':'正常'))
         meta.append(fields([['巡检人',item.actor],['计划日期',service.iso(item.dueAt)],['执行时间',date(item.executedAt,true)]]))
         if (item.note) summary.append(el('p','ip-note',item.note))
+        summary.append(relation('visitPhotos','现场照片',()=>window.fieldKit.open('photos',item.id)))
+        summary.append(relation('visitReview','复查记录',()=>window.duty.open('review',item.id)))
         if (item.workOrderId && window.workOrders.canRead()) {
           summary.append(relation('visitOrder','关联工单 · '+item.workOrderId,()=>openSheet('order',item.workOrderId)))
         } else if (!item.workOrderId && item.result==='abnormal' && window.workOrders.canWrite()) {
@@ -332,6 +356,7 @@ window.inspectionEditor = (() => {
           toggle ? p.active===body.active : p.device===body.device && p.name===body.name &&
           p.checklist===body.checklist && p.nextDue===body.nextDue && p.intervalDays===body.intervalDays)
       if (correct) {
+        if (ran) window.fieldKit.removeDraft(body.id,body.revision)
         service.storeItem(p,r)
         if (!current()) return
         selection.kind=ran?'visit':'plan'

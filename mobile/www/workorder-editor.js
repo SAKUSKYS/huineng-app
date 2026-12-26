@@ -77,6 +77,7 @@ window.orderEditor = (() => {
         ()=>openSheet('visit',order.inspectionRecordId)))
       else facts.append(fields([['来源','巡检工单']]))
     }
+    facts.append(relation('orderPhotos','现场照片',()=>window.fieldKit.open('photos',order.id)))
     node.append(lead,steps,facts,el('p','wo-description',order.description))
     if (order.completedAt) {
       const end = el('div','wo-result')

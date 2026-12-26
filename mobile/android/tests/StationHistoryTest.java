@@ -6,13 +6,17 @@ import com.sun.net.httpserver.HttpServer;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import javax.imageio.ImageIO;
+import java.awt.image.BufferedImage;
 import java.io.BufferedReader;
+import java.io.ByteArrayOutputStream;
 import java.io.InputStreamReader;
 import java.io.OutputStream;
 import java.lang.reflect.Proxy;
 import java.net.InetSocketAddress;
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Map;
@@ -414,6 +418,82 @@ public final class StationHistoryTest {
         System.out.println("Isolated inspection plans, execution, abnormal order, weekly history and missing energy gateway passed.");
     }
 
+    private void photoChecks(int port, int first, String path, String record, String stage,
+                             String image, String author) throws Exception {
+        JSONObject body = new JSONObject().put("id", record).put("stage", stage).put("image", image);
+        send(port, first, path, new JSONObject(body.toString()).put("author", "other"));
+        expect(first, 0);
+        send(port, first + 1, path, body);
+        JSONObject created = expect(first + 1, 201);
+        check(record.equals(created.getString("id")), "photo attached to wrong record");
+        send(port, first + 2, path, body);
+        check(expect(first + 2, 200).getJSONArray("photos").length() == 1, "photo retry duplicated");
+        String route = path + "?id=" + record;
+        send(port, first + 3, route);
+        JSONArray photos = expect(first + 3, 200).getJSONArray("photos");
+        JSONObject photo = photos.getJSONObject(0);
+        check(photos.length() == 1 && author.equals(photo.getString("author"))
+                && stage.equals(photo.getString("stage")) && !photo.has("image"), "photo metadata");
+        String key = "&photo=" + photo.getString("id");
+        send(port, first + 4, route + key);
+        check(image.equals(expect(first + 4, 200).getString("image")), "photo content changed");
+        send(port, first + 5, path + "?id=" + record.substring(0, 3) + "000001" + key);
+        expect(first + 5, 404);
+    }
+
+    private String fieldChecks(int port, JSONObject fixture) throws Exception {
+        // Exercise the bridge's larger photo body with a real local JPEG, no user files or EXIF.
+        BufferedImage picture = new BufferedImage(240, 240, BufferedImage.TYPE_INT_RGB);
+        for (int y = 0; y < picture.getHeight(); y++)
+            for (int x = 0; x < picture.getWidth(); x++) picture.setRGB(x, y, (x * 9973) ^ (y * 7591));
+        ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        check(ImageIO.write(picture, "jpeg", bytes), "missing JPEG encoder");
+        String image = Base64.getEncoder().encodeToString(bytes.toByteArray());
+        check(image.length() > 16384 && image.length() <= 349528, "unexpected fixture size");
+        String author = fixture.getJSONObject("credentials").getString("username");
+        String recipient = fixture.getJSONObject("recipient").getString("username");
+        photoChecks(port, 340, StationPolicy.ORDER_PHOTOS, "WO-000002", "维修前", image, author);
+        photoChecks(port, 350, StationPolicy.VISIT_PHOTOS, "IR-000002", "巡检", image, author);
+        JSONObject body = new JSONObject().put("requestId", "shift-test-0001").put("shift", "夜班")
+                .put("note", "接班复核").put("items", new JSONArray().put("WO-000002"));
+        send(port, 360, StationPolicy.HANDOVERS, body.put("recipient", author)); expect(360, 400);
+        send(port, 361, StationPolicy.HANDOVERS, body.put("recipient", recipient));
+        JSONObject shift = expect(361, 201);
+        String id = shift.getString("id");
+        check(author.equals(shift.getString("author")) && recipient.equals(shift.getString("recipient"))
+                && "WO-000002".equals(shift.getJSONArray("items").getJSONObject(0).getString("id")),
+                "handover snapshot or account");
+        send(port, 362, StationPolicy.HANDOVERS, body);
+        check(id.equals(expect(362, 200).getString("id")), "handover retry duplicated");
+        send(port, 363, StationPolicy.HANDOVERS, new JSONObject().put("id", id).put("receipt", "代签"));
+        expect(363, 403);
+        return id;
+    }
+
+    private void receiveShift(int port, JSONObject fixture, String id) throws Exception {
+        JSONObject recipient = fixture.getJSONObject("recipient");
+        send(port, 370, StationPolicy.LOGIN, recipient);
+        check(expect(370, 200).getJSONObject("user").getBoolean("mustChangePassword"), "first login");
+        send(port, 371, StationPolicy.PASSWORD, new JSONObject().put("currentPassword", recipient.getString("password"))
+                .put("newPassword", fixture.getString("newPassword")));
+        check(!expect(371, 200).getJSONObject("user").getBoolean("mustChangePassword"), "recipient setup");
+        send(port, 372, StationPolicy.HANDOVERS);
+        JSONObject before = expect(372, 200).getJSONArray("handovers").getJSONObject(0);
+        check(id.equals(before.getString("id")) && before.getBoolean("canAccept"), "wrong shift recipient");
+        JSONObject receipt = new JSONObject().put("id", id).put("receipt", "已核对未结工单");
+        send(port, 373, StationPolicy.HANDOVERS, receipt); expect(373, 200);
+        send(port, 374, StationPolicy.HANDOVERS, receipt); expect(374, 409);
+        send(port, 375, StationPolicy.HANDOVERS);
+        JSONObject after = expect(375, 200).getJSONArray("handovers").getJSONObject(0);
+        check(id.equals(after.getString("id")) && !after.getBoolean("canAccept")
+                && after.getLong("acceptedAt") > 0 && receipt.getString("receipt").equals(after.getString("receipt")),
+                "handover receipt not persisted");
+        send(port, 376, StationPolicy.LOGOUT, new JSONObject()); expect(376, 200);
+        send(port, 377, StationPolicy.HANDOVERS); expect(377, 403);
+        send(port, 378, StationPolicy.ORDER_PHOTOS + "?id=WO-000002"); expect(378, 403);
+        System.out.println("Isolated order and inspection photos, handover, recipient receipt and logout passed.");
+    }
+
     private void sessionChecks() throws Exception {
         // The runner passes one ephemeral fixture via stdin. Never accept account data in argv.
         String input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)).readLine();
@@ -434,6 +514,7 @@ public final class StationHistoryTest {
         check("in1.p".equals(expect(55, 200).getString("point")), "authenticated history failed");
         orderChecks(port, fixture.getString("alarmId"));
         inspectionChecks(port);
+        String shift = fieldChecks(port, fixture);
         send(port, 56, StationPolicy.LOGOUT, new JSONObject());
         check("[]".equals(bridge.favorites()) && !bridge.setFavorites("[]"), "logout leaked favorites");
         check("login".equals(expect(56, 200).getString("mode")), "logout failed");
@@ -456,6 +537,7 @@ public final class StationHistoryTest {
         check(FAVORITE.equals(bridge.favorites()), "missing favorites after login");
         send(port, 60, StationPolicy.LOGOUT, new JSONObject());
         expect(60, 200);
+        receiveShift(port, fixture, shift);
         System.out.println("Isolated customer session: 401, login, telemetry, history, logout, 401 passed.");
     }
 

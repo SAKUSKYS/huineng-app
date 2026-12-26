@@ -54,11 +54,14 @@ def check(live):
         classes.mkdir()
         subprocess.run([java_tool("javac"), "-encoding", "UTF-8", "-d", classes, "-cp", jar,
                         SRC / "StationPolicy.java", SRC / "StationBridge.java", SRC / "SwitchRequest.java",
+                        SRC / "AlarmTasks.java", SRC / "WidgetSnapshot.java", TESTS / "NotificationDataTest.java",
                         SRC / "InspectionAccess.java", SRC / "AlarmDelta.java", TESTS / "AlarmDeltaTest.java",
                         TESTS / "host/android/os/SystemClock.java",
                         TESTS / "StationPolicyTest.java", TESTS / "StationHistoryTest.java"], check=True)
         subprocess.run([java_tool("java"), "-cp", os.pathsep.join([str(classes), str(jar)]),
                         "cn.huinengkj.monitor.AlarmDeltaTest"], check=True)
+        subprocess.run([java_tool("java"), "-cp", os.pathsep.join([str(classes), str(jar)]),
+                        "cn.huinengkj.monitor.NotificationDataTest"], check=True)
         database = work / "customer.sqlite3"
         with HuinengServer(0, database, dist=work / "web", instance_id="test-room") as server:
             thread = Thread(target=server.serve_forever, kwargs={"poll_interval": 0.02})
@@ -74,6 +77,9 @@ def check(live):
                     client.close()
                 credentials = {"username": "test-" + secrets.token_hex(5), "password": secrets.token_urlsafe(28)}
                 token, account, _ = server.accounts.setup(dict(credentials, name="临时验收"))
+                recipient = {"username": "shift-" + secrets.token_hex(5), "password": secrets.token_urlsafe(28)}
+                server.accounts.save_account(dict(recipient, name="临时接班", groupId="operator"),
+                                             create=True, actor=account)
                 server.accounts.logout(token, account)
                 # The temporary station owns this alarm. No external gateway or installed project is involved.
                 with server.store.write() as db:
@@ -88,6 +94,7 @@ def check(live):
                 if live:
                     command.append("--live")
                 payload = json.dumps({"credentials": credentials, "port": server.server_port,
+                                      "recipient": recipient, "newPassword": secrets.token_urlsafe(28),
                                       "alarmId": f"simulation-{alarm_id}"})
                 subprocess.run(command, input=payload.encode(), timeout=75, check=True)
                 with closing(sqlite3.connect(database)) as db:
@@ -103,6 +110,15 @@ def check(live):
                     records = db.execute("SELECT plan_id,result FROM ops_inspection_record ORDER BY id").fetchall()
                     if plans != [(6, 1, 2)] or records != [(1, "normal"), (1, "abnormal")]:
                         raise AssertionError("Unexpected inspection writes or revision count.")
+                    photos = db.execute("SELECT record, stage, author FROM ops_field_photo ORDER BY id").fetchall()
+                    if photos != [("WO-000002", "维修前", credentials["username"]),
+                                  ("IR-000002", "巡检", credentials["username"])]:
+                        raise AssertionError("Field photos were duplicated or attached to the wrong record.")
+                    shifts = db.execute("SELECT author, recipient, receipt FROM ops_handover "
+                                        "WHERE accepted IS NOT NULL").fetchall()
+                    if (shifts != [(credentials["username"], recipient["username"], "已核对未结工单")]
+                            or db.execute("SELECT COUNT(*) FROM ops_handover").fetchone()[0] != 1):
+                        raise AssertionError("Unexpected shift owner, recipient or receipt.")
             finally:
                 server.shutdown()
                 thread.join()

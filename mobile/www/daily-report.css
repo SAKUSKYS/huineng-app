@@ -1,0 +1,76 @@
+#dailyReport {
+  background:var(--bg); color:var(--ink); width:100%; height:100%; height:100dvh;
+  border:0; margin:0; max-width:none; max-height:none; overflow:hidden;
+  padding:env(safe-area-inset-top) var(--edge) env(safe-area-inset-bottom);
+}
+#dailyReport[open] { display:flex; flex-direction:column }
+#dailyReport>header,.dr-tools,#dailyReport>.dr-page { width:100%; max-width:1000px; margin:0 auto }
+#dailyReport>header { display:flex; gap:8px; align-items:center; min-height:56px }
+#dailyReport>header h2 { margin:0 auto 0 0; font-size:18px }
+#dailyReport>header button { min-width:44px; font-size:14px; color:var(--accent) }
+#dailyReport #dailyExport { padding:0 8px; border-radius:8px; background:var(--field) }
+.dr-tools { display:grid; grid-template-columns:45% minmax(0,1fr); gap:8px; padding-bottom:8px }
+#dailyReport>.dr-page { min-height:0; flex:1; overflow:auto; overscroll-behavior:contain; padding:8px 0 24px }
+.dr-head h2 { font-size:17px; margin-bottom:4px }
+.dr-head small,.dr-method,.dr-grid small,.dr-grid strong { display:block }
+.dr-head small { margin-top:4px }
+.dr-method { margin-top:8px }
+.dr-page { font-variant-numeric:tabular-nums }
+.dr-page h3 { margin:16px 0 8px }
+.dr-grid,.dr-ops { display:grid; padding:16px; gap:16px 8px; grid-template-columns:repeat(2,minmax(0,1fr)); border-radius:14px; background:var(--surface) }
+.dr-grid { margin:16px 0 8px }
+.dr-grid strong { font-size:21px; font-weight:550 }
+.dr-ops { grid-template-columns:1fr; font-size:14px; gap:8px }
+.dr-warning { white-space:pre-line; font-size:13px; margin-top:8px }
+.dr-page table { table-layout:fixed; width:100%; border-collapse:collapse; font-size:13px; text-align:right }
+.dr-page th,.dr-page td { padding:8px 4px; border-bottom:1px solid var(--rule) }
+.dr-page th { font-size:12px; font-weight:500; color:var(--muted); text-align:inherit }
+.dr-page th:first-child,.dr-page td:first-child { width:15%; text-align:left; padding-left:0 }
+.dr-page th:last-child,.dr-page td:last-child { padding-right:0 }
+.dr-page .dr-events { text-align:left }
+.dr-events col:first-child { width:15% }
+.dr-events col:nth-child(2) { width:18% }
+.dr-events col:last-child { width:67% }
+.dr-events td { vertical-align:top; white-space:pre-line }
+#dailyPrint,#dailyReport .dr-continuation { display:none }
+@media screen and (max-width:420px) {
+  .dr-tools { grid-template-columns:1fr }
+  .dr-tools select { font-size:13px }
+  .dr-page table { font-size:12px }
+  .dr-page th,.dr-page td { padding-inline:2px }
+  .dr-page th { font-size:11px }
+}
+@media screen and (min-width:760px) {
+  .dr-tools { grid-template-columns:240px minmax(0,1fr); gap:16px }
+  .dr-grid { grid-template-columns:repeat(auto-fit,minmax(148px,1fr)); padding:24px 16px }
+  .dr-ops { grid-template-columns:repeat(auto-fit,minmax(224px,1fr)) }
+  .dr-grid strong { font-size:24px }
+  .dr-page table { font-size:14px }
+  .dr-page th { font-size:13px }
+}
+@media print {
+  :root { color-scheme:light; background:white }
+  @page {
+    size:A4 portrait; margin:14mm;
+    @bottom-right { content:counter(page) " / " counter(pages); font:8pt system-ui; color:#38516a }
+  }
+  body.dr-printing { color-scheme:light; background:white; color:#132336; margin:0; padding:0; overflow:visible }
+  body.dr-printing>*:not(#dailyPrint),#dailyReport::backdrop { display:none !important }
+  #dailyPrint { display:block; font-size:10pt; line-height:1.4; width:100%; color:#132336; --rule:#d4dce5; --muted:#38516a }
+  #dailyPrint .dr-head { border-bottom:2pt solid #23578d; padding-bottom:6pt }
+  #dailyPrint h2 { font-size:16pt }
+  #dailyPrint h3 { font-size:11pt; margin:9pt 0 3pt; break-after:avoid }
+  #dailyPrint small { font-size:8pt }
+  #dailyPrint .dr-head,#dailyPrint .dr-grid,#dailyPrint .dr-ops,#dailyPrint tr { break-inside:avoid }
+  #dailyPrint .dr-grid,#dailyPrint .dr-ops { background:white; padding:0; border-radius:0; gap:4pt }
+  #dailyPrint .dr-grid { grid-template-columns:repeat(4,minmax(0,1fr)); margin:8pt 0 4pt }
+  #dailyPrint .dr-grid strong { font-size:13pt }
+  #dailyPrint .dr-ops { font-size:9pt; margin-bottom:4pt }
+  #dailyPrint .warn { color:#803914; font-size:9pt }
+  #dailyPrint th,#dailyPrint td { font-size:8.5pt; padding:2pt 3pt }
+  #dailyPrint th { font-weight:600 }
+  #dailyPrint .dr-events col:first-child,#dailyPrint .dr-events col:nth-child(2) { width:12% }
+  #dailyPrint .dr-events col:last-child { width:76% }
+  #dailyPrint .dr-continuation { width:auto; text-align:left; font-weight:600; color:#23578d; padding:4pt 0 }
+  #dailyPrint thead { display:table-header-group }
+}

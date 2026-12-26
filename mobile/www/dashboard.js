@@ -361,6 +361,12 @@ function detailDevice(panel,name) {
   }
   window.tablet.deviceLink(summary,rows)
   window.switchPanel.link(summary,rows)
+  if (!sample && window.HuinengTools?.deviceCode) {
+    summary.append(relation('deviceTag','设备二维码',()=>window.fieldKit.open('code',name)))
+  }
+  if (sitePermission('alarms.view','inspections.view','workorders.view')) {
+    summary.append(relation('deviceJournal','运维履历',()=>window.duty.open('journal',name)))
+  }
   if (window.inspections.canRead()) summary.append(relation('devicePatrol','设备巡检',()=>window.inspections.open(name)))
   if (window.workOrders.canRead()) summary.append(relation('deviceOrders','设备工单',() => window.workOrders.open(name)))
   const tabs = el('div','device-tabs')
@@ -445,6 +451,7 @@ function detailAlarm(panel,a) {
     ['开始时间',date(a.start,true)],['结束时间',date(a.end,true)],
     ['确认时间',date(a.acknowledgedAt,true)],['关联测点',a.pointId],['告警编号',alarmNumber(a.id)],
   ]))
+  if (sitePermission('alarms.view')) panel.append(relation('alarmReplay','事发回放',()=>window.duty.open('replay',a.id)))
   const point = a.pointId && pointById(a.pointId)
   const device = point && point.device || a.device
   if (point) panel.append(relation('relatedPoint','查看测点 · '+point.name,() => openSheet('point',point.id)))
@@ -533,6 +540,9 @@ function profile() {
   ]))
   if (!sample) group.append(window.linkMonitor.summary())
   root.append(group)
+  if (!sample) root.append(relation('accountSites','我的站点',()=>window.fieldKit.open('sites')))
+  if (window.fieldKit.canDraft()) root.append(relation('accountDrafts','巡检草稿',()=>window.fieldKit.open('drafts')))
+  if (window.workOrders.canRead()) root.append(relation('accountHandover','交接班',()=>window.fieldKit.open('handover')))
   if (window.inspections.canRead()) root.append(relation('accountPatrol','设备巡检',()=>window.inspections.open()))
   if (window.workOrders.canRead()) root.append(relation('accountOrders','工单中心',() => window.workOrders.open()))
   const link = gateway()

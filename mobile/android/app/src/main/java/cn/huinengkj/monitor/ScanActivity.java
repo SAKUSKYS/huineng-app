@@ -53,7 +53,7 @@ public final class ScanActivity extends Activity implements SurfaceHolder.Callba
     static final String ERROR = "error";
     private static final int CAMERA_REQUEST = 1;
     private static final int PICK_REQUEST = 2;
-    private static final String TOO_LONG = "二维码内容过长，请使用站点专用二维码。";
+    private static final String TOO_LONG = "二维码内容过长。";
     private static final int MAX_FILE = 8 * 1024 * 1024;
     private final HandlerThread thread = new HandlerThread("site-qr");
     private Handler decoder;
@@ -102,7 +102,7 @@ public final class ScanActivity extends Activity implements SurfaceHolder.Callba
             });
         }
         TextView title = new TextView(this);
-        title.setText("扫描站点二维码");
+        title.setText("扫描二维码");
         title.setTextSize(21);
         title.setTextColor(Color.WHITE);
         title.setGravity(Gravity.CENTER);
@@ -137,7 +137,7 @@ public final class ScanActivity extends Activity implements SurfaceHolder.Callba
         notice.setTextSize(15);
         notice.setTextColor(0xffd2e3f5);
         notice.setPadding(dp(18), dp(20), dp(18), dp(12));
-        notice.setText("将二维码放入框内，识别后请核对站点地址。\n图像仅在本机处理。");
+        notice.setText("请将站点或设备二维码放入框内。\n图像仅在本机处理。");
         root.addView(notice);
         LinearLayout actions = new LinearLayout(this);
         actions.setPadding(dp(14), 0, dp(14), dp(18));

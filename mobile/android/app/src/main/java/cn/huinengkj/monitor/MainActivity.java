@@ -39,6 +39,7 @@ public final class MainActivity extends Activity {
     private WebView web;
     private StationBridge bridge;
     private AlarmWatch watch;
+    private FieldTools field;
 
     @Override
     @SuppressLint("SetJavaScriptEnabled")
@@ -95,9 +96,13 @@ public final class MainActivity extends Activity {
             if (web != null && START.equals(web.getUrl())) web.evaluateJavascript(script, null);
         }), getSharedPreferences("site_binding", MODE_PRIVATE),
                 imageOnly -> runOnUiThread(() -> startScan(imageOnly)));
-        watch = new AlarmWatch(this, bridge::pollAlarms, script -> runOnUiThread(() -> {
+        watch = new AlarmWatch(this, bridge::pollAlarms, bridge::waitEvents, script -> runOnUiThread(() -> {
             if (web != null && START.equals(web.getUrl())) web.evaluateJavascript(script, null);
         }));
+        field = new FieldTools(this, web);
+        bridge.wall = field::wall;
+        bridge.vault = new DraftVault();
+        web.addJavascriptInterface(field, "HuinengTools");
         bridge.watch = watch;
         web.addJavascriptInterface(watch, "HuinengAlerts");
         web.addJavascriptInterface(bridge, "HuinengNative");
@@ -146,7 +151,7 @@ public final class MainActivity extends Activity {
             }
             Map<String, String> headers = new HashMap<>();
             headers.put("Content-Security-Policy", "default-src 'none'; script-src 'self'; "
-                    + "style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; "
+                    + "style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; "
                     + "worker-src 'none'; frame-src 'none'; frame-ancestors 'none'; "
                     + "object-src 'none'; base-uri 'none'; form-action 'none'");
             headers.put("X-Content-Type-Options", "nosniff");
@@ -181,6 +186,10 @@ public final class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int request, int status, Intent data) {
         super.onActivityResult(request, status, data);
+        if (request == FieldTools.CAMERA || request == FieldTools.ALBUM) {
+            field.result(request, status, data);
+            return;
+        }
         if (request != REQUEST_SCAN || !scanning) return;
         scanning = false;
         if (status != RESULT_OK || data == null) {
@@ -207,6 +216,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        web.setBackgroundColor(TOP);
         watch.resume();
     }
 
@@ -222,11 +232,14 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
-        watch.permissions(code);
+        if (code == FieldTools.PERMISSION) field.capture();
+        else watch.permissions(code);
     }
 
     @Override
     protected void onDestroy() {
+        field.close();
+        web.removeJavascriptInterface("HuinengTools");
         watch.close();
         bridge.close();
         web.removeJavascriptInterface("HuinengAlerts");
