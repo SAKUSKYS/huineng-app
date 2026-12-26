@@ -261,6 +261,8 @@ window.dailyReport = (() => {
   function print(v) {
     if (active!==v || v.print.disabled) return
     clearPrint()
+    v.warning.querySelector('.dr-print-error')?.remove()
+    v.warning.hidden = !v.warning.textContent
     const snapshot = v.report.cloneNode(true)
     snapshot.id = 'dailyPrint'
     document.body.append(snapshot)
@@ -268,9 +270,15 @@ window.dailyReport = (() => {
     try {
       if (window.HuinengTools.printReport()!==false) return
     } catch (_) {}
+    printFailed()
+  }
+  function printFailed() {
+    const v = active
+    if (!v || !$('dailyPrint')) return
     clearPrint()
     v.warning.hidden = false
-    v.warning.append(el('p','','无法启动系统打印，请重试。'))
+    v.warning.append(el('span','dr-print-error','无法启动系统打印，请重试。'))
+    v.report.scrollTop = 0
   }
   function back() {
     if (!active) return false
@@ -320,5 +328,5 @@ window.dailyReport = (() => {
     dialog.showModal()
     load(v)
   }
-  return {open,back,reset,sync}
+  return {open,back,reset,sync,printFailed}
 })()

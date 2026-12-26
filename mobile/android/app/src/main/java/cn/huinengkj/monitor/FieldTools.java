@@ -69,17 +69,22 @@ final class FieldTools {
 
     @JavascriptInterface public void printReport() {
         activity.runOnUiThread(() -> {
-            if (destroyed || !activity.hasWindowFocus()) return;
+            if (destroyed) return;
+            if (!activity.hasWindowFocus()) {
+                web.evaluateJavascript("window.dailyReport?.printFailed()", null);
+                return;
+            }
             try {
                 PrintManager printer = (PrintManager)activity.getSystemService(Activity.PRINT_SERVICE);
                 // Android paints the WebView background even in the A4 margins.
                 // MainActivity restores the screen color when the preview closes.
                 web.setBackgroundColor(android.graphics.Color.WHITE);
-                printer.print("汇能运行日报", web.createPrintDocumentAdapter("汇能运行日报"),
-                        new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build());
+                if (printer.print("汇能运行日报", web.createPrintDocumentAdapter("汇能运行日报"),
+                        new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()) == null)
+                    throw new IllegalStateException("Printing unavailable");
             } catch (RuntimeException failed) {
                 web.setBackgroundColor(android.graphics.Color.rgb(11,22,37));
-                android.widget.Toast.makeText(activity, "系统打印服务不可用", android.widget.Toast.LENGTH_SHORT).show();
+                web.evaluateJavascript("window.dailyReport?.printFailed()", null);
             }
         });
     }

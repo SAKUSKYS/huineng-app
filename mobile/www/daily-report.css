@@ -21,6 +21,7 @@
 .dr-grid { margin:16px 0 8px }
 .dr-grid strong { font-size:21px; font-weight:550 }
 .dr-ops { grid-template-columns:1fr; font-size:14px; gap:8px }
+.dr-print-error { display:block }
 .dr-warning { white-space:pre-line; font-size:13px; margin-top:8px }
 .dr-page table { table-layout:fixed; width:100%; border-collapse:collapse; font-size:13px; text-align:right }
 .dr-page th,.dr-page td { padding:8px 4px; border-bottom:1px solid var(--rule) }
