@@ -32,6 +32,22 @@ public final class SiteQrTest {
             + "\"name\":\"光伏测试站\",\"origin\":\"https://solar.example.org:9443\"}";
         BitMatrix code = encode(text);
         check(text.equals(SiteQr.decodeArgb(pixels(code), SIZE, SIZE)), "gallery ARGB");
+        String device = "{\"type\":\"huineng-device\",\"version\":1,"
+            + "\"origin\":\"https://monitor.example.com\",\"code\":\"in1\"}";
+        int w = 1536, h = 1024;
+        int[] page = new int[w*h];
+        java.util.Arrays.fill(page, 0xff14263b);
+        int[] tag = pixels(encode(device));
+        for (int y = 0; y < SIZE; y++)
+            System.arraycopy(tag, y*SIZE, page, ((h-SIZE)/2+y)*w+(w-SIZE)/2, SIZE);
+        // Place decoy picker icons around the sides of a centered equipment label.
+        for (int x : new int[]{24, w-108})
+            for (int y = 20; y < h-84; y += 100)
+                for (int j = 0; j < 84; j++) for (int i = 0; i < 84; i++) {
+                    int border = Math.min(Math.min(i,83-i),Math.min(j,83-j));
+                    page[(y+j)*w+x+i] = border<7 || (border>=17 && border<27) ? 0xffffffff : 0xff000000;
+                }
+        check(device.equals(SiteQr.decodeArgb(page, w, h)), "tablet screenshot with equipment code");
         byte[] frame = new byte[SIZE * SIZE];
         check(SiteQr.decodeY(frame, SIZE, SIZE) == null, "blank camera frame");
         for (int i = 0; i < frame.length; i++) {

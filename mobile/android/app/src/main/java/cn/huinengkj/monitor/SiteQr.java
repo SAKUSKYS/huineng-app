@@ -17,7 +17,13 @@ public final class SiteQr {
     static final int MAX_TEXT = 2048;
 
     public static String decodeArgb(int[] pixels, int width, int height) {
-        return decode(new RGBLuminanceSource(width, height, pixels));
+        RGBLuminanceSource source = new RGBLuminanceSource(width, height, pixels);
+        String result = decode(source);
+        // Gallery screenshots can contain UI glyphs mistaken for finder patterns.
+        // Only retry the center on failure. Camera frames stay on the fast path.
+        int side = Math.min(width, height) * 2 / 3;
+        if (result != null || side < 64) return result;
+        return decode(source.crop((width - side) / 2, (height - side) / 2, side, side));
     }
 
     public static String decodeY(byte[] luminance, int width, int height) {
