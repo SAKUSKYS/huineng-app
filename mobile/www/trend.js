@@ -29,9 +29,10 @@ window.monitorTrend = (() => {
     const byTime = new Map()
     for (const s of data.samples) {
       if (s && Number.isFinite(s.time) && s.time > 0 && s.time <= 8640000000000000)
-        byTime.set(s.time, Number.isFinite(s.value) ? s.value : null)
+        byTime.set(s.time, {time:s.time, value:Number.isFinite(s.value) ? s.value : null,
+          backfilled:s.backfilled === true})
     }
-    const rows = Array.from(byTime, ([time,value]) => ({time,value})).sort((a,b) => a.time - b.time)
+    const rows = Array.from(byTime.values()).sort((a,b) => a.time - b.time)
     const valid = rows.filter(s => s.value !== null)
     if (!valid.length) return null
     let peak = -Infinity, valley = Infinity, mean = 0
@@ -54,7 +55,7 @@ window.monitorTrend = (() => {
       entries.push(row)
     }
     const margin = (peak-valley) * .12 || Math.abs(peak) * .05 || 1
-    return {rows:entries, first:valid[0].time, stats:[peak,valley,mean], low:valley-margin, high:peak+margin,
+    return {rows:entries, valid:valid.length, first:valid[0].time, stats:[peak,valley,mean], low:valley-margin, high:peak+margin,
       unit:point.unit || data.unit || ''}
   }
 
@@ -175,17 +176,30 @@ window.monitorTrend = (() => {
     return index < 0 ? null : index
   }
 
+  function readingTime(s) {
+    if (!s.from) return clock(s.time,true)
+    const sameDay = new Date(s.from).toDateString() === new Date(s.to).toDateString()
+    return clock(s.from,true)+' – '+clock(s.to,true).slice(sameDay ? 6 : 0)
+  }
+
   function select(view, index) {
     view.cursor = index
     view.stats.hidden = index != null
     view.inspector.hidden = index == null
-    if (!view.model) return
+    view.list?.sync()
+    if (index == null) view.timestamp.textContent = view.value.textContent = ''
+    if (!view.model) {
+      view.axis = null
+      for (const name of ['aria-valuemax','aria-valuenow','aria-valuetext']) view.canvas.removeAttribute(name)
+      return
+    }
     const {rows,unit} = view.model
     const last = rows.length-1
     const current = index == null ? last : index
     const s = rows[current]
-    const time = s.from ? clock(s.from,true).slice(6)+' – '+clock(s.to,true).slice(6) : clock(s.time,true)
-    const value = s.from ? '缺测区间' : s.value === null ? '缺测' : number(s.value,3)+' '+unit
+    const time = readingTime(s)
+    const value = s.from ? '缺测区间' : s.value === null ? '缺测' :
+      number(s.value,3)+' '+unit+(s.backfilled && view.list ? ' · 补传' : '')
     view.canvas.setAttribute('aria-valuenow',current)
     view.canvas.setAttribute('aria-valuetext',time+' '+value)
     if (index != null) {
@@ -196,6 +210,112 @@ window.monitorTrend = (() => {
       view.next.disabled = current === last
     }
     draw(view)
+  }
+
+  function installList(view) {
+    const size = 6
+    const panel = node('details','ht-list')
+    const summary = node('summary'), count = node('small')
+    summary.append(node('strong','','采样明细'),count)
+    const tools = node('div','ht-tools'), rows = node('div','ht-rows'), pager = node('div','ht-pager')
+    panel.append(summary,tools,rows,pager)
+    view.root.append(panel)
+    let model, page = 0, newest = true, rendered
+
+    // Position and chart index are exact inverses, including selectable outage intervals.
+    const reverse = i => newest ? model.rows.length-1-i : i
+    const button = (host,label,click) => {
+      const b = node('button','',label)
+      b.type = 'button'
+      b.onclick = click
+      host.append(b)
+      return b
+    }
+    function locate(i) {
+      select(view,i)
+      view.canvas.focus({preventScroll:true})
+      view.canvas.scrollIntoView({block:'nearest',behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'})
+    }
+    // Repeated taps cycle through ties and missing rows in the visible sort order.
+    function jump(value) {
+      const start = view.cursor == null ? -1 : reverse(view.cursor)
+      for (let offset=1; offset<=model.rows.length; offset++) {
+        const i = reverse((start+offset)%model.rows.length)
+        if (model.rows[i].value === value) return locate(i)
+      }
+    }
+    button(tools,'峰值',() => jump(model.stats[0]))
+    button(tools,'谷值',() => jump(model.stats[1]))
+    const missing = button(tools,'缺测',() => jump(null))
+    const sort = button(tools,'',() => {
+      newest = !newest
+      page = 0
+      rendered = null
+      sync()
+    })
+    function turn(n) {
+      page = n
+      select(view,null)
+    }
+    const prev = button(pager,'上一页',() => turn(page-1))
+    const pages = node('select')
+    pages.setAttribute('aria-label','采样明细页码')
+    pages.onchange = () => turn(pages.selectedIndex)
+    pager.append(pages)
+    const next = button(pager,'下一页',() => turn(page+1))
+
+    function sync() {
+      panel.hidden = !view.model
+      if (model !== view.model) {
+        model = view.model
+        rows.replaceChildren()
+        rendered = null
+        if (!model) return
+        const gaps = model.rows.length-model.valid
+        count.textContent = '有效 '+model.valid+' 条'
+        missing.textContent = gaps ? '缺测 '+gaps : '无缺测'
+        missing.disabled = !gaps
+        const total = Math.ceil(model.rows.length/size)
+        pager.hidden = total === 1
+        if (pages.length !== total) {
+          pages.replaceChildren()
+          for (let p=1; p<=total; p++) pages.append(node('option','',p+' / '+total))
+        }
+        page = Math.min(page,total-1)
+      }
+      if (!panel.open || !model) return
+      if (view.cursor != null) page = Math.floor(reverse(view.cursor)/size)
+      if (rendered !== page) {
+        rendered = page
+        sort.textContent = newest ? '最新在前 ↓' : '最早在前 ↑'
+        prev.disabled = page === 0
+        next.disabled = page === pages.length-1
+        pages.selectedIndex = page
+        rows.replaceChildren()
+        for (let pos=page*size; pos<Math.min((page+1)*size,model.rows.length); pos++) {
+          const i = reverse(pos), s = model.rows[i]
+          const row = button(rows,'',() => locate(i))
+          row.dataset.index = i
+          row.append(node('span','ht-when',readingTime(s)))
+          if (s.value === null) row.append(node('strong','warn',s.from ? '缺测区间' : '缺测'))
+          else {
+            if (s.backfilled) row.append(node('small','ht-fill','补传'))
+            const value = node('strong','',number(s.value,3))
+            value.append(node('small','',' '+model.unit))
+            row.append(value)
+          }
+        }
+      }
+      for (const row of rows.children)
+        row.setAttribute('aria-pressed',Number(row.dataset.index) === view.cursor)
+    }
+    panel.ontoggle = sync
+    return {sync, reset() {
+      panel.open = false
+      newest = true
+      page = 0
+      rendered = null
+    }}
   }
 
   function installCursor(view) {
@@ -309,6 +429,7 @@ window.monitorTrend = (() => {
       return button
     })
     installCursor(view)
+    if (key === 'detail' || key === 'device') view.list = installList(view)
     if (window.ResizeObserver) {
       view.observer = new ResizeObserver(() => draw(view))
       view.observer.observe(plot)
@@ -370,7 +491,10 @@ window.monitorTrend = (() => {
     const manual = options.manual != null ? options.manual : document.getElementById('interval')?.value === '0'
     const old = view.id === id
     view.id = id
-    if (!old) view.cursor = view.beforeDrag = null
+    if (!old) {
+      view.cursor = view.beforeDrag = null
+      view.list?.reset()
+    }
     const name = point.name || point.id
     const label = (point.device || '')+' '+name+'近'+hours+'小时历史趋势，滑动或用方向键查看读数'
     if (view.name.textContent !== name) view.name.textContent = name
@@ -427,7 +551,14 @@ window.monitorTrend = (() => {
       reset()
       session = {origin,epoch,offline}
     }
-    const view = charts.get(key) || create(key)
+    let view = charts.get(key)
+    // A newly opened sheet gets fresh controls, even when the same point is cached.
+    if (view?.list && view.root.parentNode !== element) {
+      view.observer?.disconnect()
+      view.root.remove()
+      view = null
+    }
+    if (!view) view = create(key)
     view.options = options
     if (view.root.parentNode !== element) {
       element.textContent = ''

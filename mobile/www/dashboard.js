@@ -296,8 +296,8 @@ function detailDevice(panel,name) {
   headline.append(el('h3','',name),el('span',state.cls,state.label+' · '+state.count+'/'+rows.length+' 有效'))
   head.append(deviceIcon(rows),headline)
   const point = primaryPoint(rows)
-  panel.textContent = ''
-  panel.append(head)
+  const previous = panel.querySelector('#deviceHistory')
+  panel.replaceChildren(head)
   const gateways = new Set(rows.map(p=>p.gatewayId || gateway().gatewayId).filter(Boolean))
   const info = []
   if (gateways.size) info.push(['网关',Array.from(gateways).join('、')])
@@ -307,14 +307,33 @@ function detailDevice(panel,name) {
   window.tablet.deviceLink(panel,rows)
   window.switchPanel.link(panel,rows)
   const tabs = el('div','device-tabs')
-  const showAlarms = selected.mode === 'alarms'
-  for (const [label,mode] of [['测点 '+rows.length,'points'],['告警 '+(alarmFeed.data ? related.length : '—'),'alarms']]) {
+  const active = selected.mode || 'points'
+  for (const [label,mode] of [['测点 '+rows.length,'points'],['历史趋势','trend'],['告警 '+(alarmFeed.data ? related.length : '—'),'alarms']]) {
     const b = button('',label,() => { selected.mode=mode; details() })
-    b.setAttribute('aria-pressed', String(showAlarms === (mode === 'alarms')))
+    b.dataset.pane = mode
+    b.setAttribute('aria-pressed',String(active === mode))
     tabs.append(b)
   }
   panel.append(tabs)
-  if (showAlarms) {
+  if (active === 'trend') {
+    const history = previous || block('deviceHistory')
+    if (!previous) {
+      const picker = el('select')
+      picker.setAttribute('aria-label','设备历史测点')
+      picker.onchange = () => { selected.historyId = picker.value; details() }
+      history.append(picker,block('deviceTrend'))
+    }
+    const picker = history.firstChild
+    const choices = JSON.stringify(rows.map(r=>[r.id,r.name,r.unit]))
+    if (picker.dataset.choices !== choices) {
+      picker.dataset.choices = choices
+      picker.replaceChildren(...rows.map(r=>new Option((r.name || r.id)+(r.unit ? ' · '+r.unit : ''),r.id)))
+    }
+    const current = rows.find(r=>r.id===selected.historyId) || point
+    picker.value = current.id
+    panel.append(history)
+    mountTrend(history.lastChild,current,'device')
+  } else if (active === 'alarms') {
     if (alarmFeed.error) panel.append(el('p','warn',alarmFeed.at ? '缓存记录 · '+date(alarmFeed.at,true) : alarmFeed.error))
     panel.append(list(related,alarmRow,alarmFeed.data ? '该设备暂无告警记录' : '暂无告警数据'))
   } else {

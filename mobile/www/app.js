@@ -459,7 +459,7 @@ $('refresh').onclick = () => {
   if (!loading && !matchMedia('(prefers-reduced-motion: reduce)').matches) $('refresh').setAttribute('data-manual','')
   if (tab === 'analysis' && !loading) analysisRefresh++
   refresh()
-  if (window.monitorTrend && tab === 'overview' && !sample) window.monitorTrend.refresh()
+  if (window.monitorTrend && !sample) window.monitorTrend.refresh()
 }
 $('stationInfo').onclick = () => switchTab('profile')
 document.addEventListener('visibilitychange', () => {

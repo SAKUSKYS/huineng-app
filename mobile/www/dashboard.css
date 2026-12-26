@@ -73,7 +73,8 @@
 .meter-name svg { width:14px; height:14px; margin-left:4px }
 .meter-value b { display:inline-block; font-size:40px; font-weight:600; letter-spacing:-1px; line-height:1.2 }
 .meter-value small { font-size:17px; margin-left:8px; color:#d6e7fc }
-#overviewTrend,#detailTrend { min-width:0; position:relative }
+#deviceHistory select { margin:12px 0 4px }
+#overviewTrend,#detailTrend,#deviceTrend { min-width:0; position:relative }
 #keyReadings { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-top:14px; padding-top:12px; border-top:1px solid #29425c }
 #keyReadings:empty { display:none }
 .key-reading { color:var(--muted); font-size:12px; min-height:46px }

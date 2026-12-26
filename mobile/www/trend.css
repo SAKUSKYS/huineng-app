@@ -91,6 +91,44 @@
 .hn-trend .ht-stats div:nth-child(2) dt::before { transform:rotate(180deg); border-bottom-color:#63d4c3 }
 .hn-trend .ht-stats div:last-child dt::before { border:0; width:9px; height:2px; vertical-align:4px; background:var(--plot-blue) }
 .hn-trend .ht-stats dd { font-size:16px; font-weight:550; line-height:21px; margin:0; max-width:100% }
+#sheet .hn-trend canvas { scroll-margin-block:118px 60px }
+.ht-list { margin-top:10px; border-block:1px solid #29415b; font-size:14px }
+.ht-list summary,.ht-tools,.ht-rows button,.ht-pager { display:flex; align-items:center; gap:8px }
+.ht-list summary { min-height:48px; cursor:pointer; list-style:none }
+.ht-list summary::-webkit-details-marker { display:none }
+.ht-list summary small { color:#a9bfd8; margin-left:auto; font-size:12px }
+.ht-list summary::after {
+  content:""; width:7px; height:7px; margin:-3px 6px 0 3px;
+  border:solid #85bcff; border-width:0 1.5px 1.5px 0; transform:rotate(45deg);
+}
+.ht-list[open] summary::after { transform:translateY(3px) rotate(225deg) }
+.ht-list button { min-height:44px; color:#95cfff; font-size:13px }
+.ht-list button:disabled { color:#a9bfd8; opacity:.55 }
+.ht-tools { background:#0b192b; border-radius:8px; gap:0; margin-bottom:3px }
+.ht-tools button { flex:1; min-width:44px; border-radius:8px }
+.ht-tools button:first-child { color:#ffb979 }
+.ht-tools button:nth-child(2) { color:#63d4c3 }
+.ht-tools button:nth-child(3) { flex:1.6 }
+.ht-tools button:last-child { flex:1.9; position:relative; white-space:nowrap }
+.ht-tools button:last-child::before {
+  content:""; position:absolute; left:0; top:14px; height:16px; border-left:1px solid #29415b;
+}
+.ht-rows button { width:100%; color:#eef6ff; padding:4px 8px; border-radius:5px; text-align:left }
+.ht-rows button+button { border-top:1px solid #233750 }
+.ht-rows button[aria-pressed=true] { background:#1c3f62; box-shadow:inset 3px 0 #62baff }
+.ht-when { color:#b6cce3; margin-right:auto; font-size:12px; white-space:pre-wrap; word-break:normal }
+.ht-rows strong { text-align:right; font-size:14px; min-width:4em }
+.ht-rows small { color:#a9bfd8; font-size:12px; font-weight:400 }
+.ht-rows .ht-fill { color:#63d4c3; flex:none }
+.ht-pager { justify-content:space-between; border-top:1px solid #29415b; padding:4px 0 }
+.ht-pager button { padding:0 8px }
+.ht-pager select { width:108px; font-size:13px; text-align:center; border:0; padding:0 5px; background:#0b192b }
+@media(prefers-reduced-motion:no-preference) {
+  .ht-list summary::after { transition:transform .16s ease-out }
+  .ht-list[open] .ht-tools,.ht-list[open] .ht-rows { animation:ht-appear .16s ease-out }
+  .ht-list button { transition:background-color .14s }
+}
+@keyframes ht-appear { from { opacity:.3; transform:translateY(-3px) } }
 @media(max-width:365px) {
   .hn-trend .ht-periods button { width:45px }
   .hn-trend .ht-title { gap:4px; font-size:14px }
