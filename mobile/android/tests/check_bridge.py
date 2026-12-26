@@ -54,7 +54,7 @@ def check(live):
         classes.mkdir()
         subprocess.run([java_tool("javac"), "-encoding", "UTF-8", "-d", classes, "-cp", jar,
                         SRC / "StationPolicy.java", SRC / "StationBridge.java", SRC / "SwitchRequest.java",
-                        SRC / "AlarmDelta.java", TESTS / "AlarmDeltaTest.java",
+                        SRC / "InspectionAccess.java", SRC / "AlarmDelta.java", TESTS / "AlarmDeltaTest.java",
                         TESTS / "host/android/os/SystemClock.java",
                         TESTS / "StationPolicyTest.java", TESTS / "StationHistoryTest.java"], check=True)
         subprocess.run([java_tool("java"), "-cp", os.pathsep.join([str(classes), str(jar)]),
@@ -93,9 +93,16 @@ def check(live):
                 with closing(sqlite3.connect(database)) as db:
                     if db.execute("SELECT COUNT(*) FROM customer_session").fetchone()[0]:
                         raise AssertionError("Server retained an active session after logout.")
-                    orders = db.execute("SELECT alarm_id,status,revision FROM ops_work_order ORDER BY id").fetchall()
-                    if orders != [(None, "completed", 5), (alarm_id, "pending", 1)]:
+                    orders = db.execute(
+                        "SELECT alarm_id,inspection_record_id,status,revision FROM ops_work_order ORDER BY id"
+                    ).fetchall()
+                    if orders != [(None, None, "completed", 5), (alarm_id, None, "pending", 1),
+                                  (None, 2, "pending", 1)]:
                         raise AssertionError("Unexpected order writes or revision count.")
+                    plans = db.execute("SELECT revision,active,interval_days FROM ops_inspection_plan").fetchall()
+                    records = db.execute("SELECT plan_id,result FROM ops_inspection_record ORDER BY id").fetchall()
+                    if plans != [(6, 1, 2)] or records != [(1, "normal"), (1, "abnormal")]:
+                        raise AssertionError("Unexpected inspection writes or revision count.")
             finally:
                 server.shutdown()
                 thread.join()

@@ -39,15 +39,37 @@ final class StationPolicy {
         return ORDERS.equals(path) || ASSIGNMENT.equals(path) || STATUS.equals(path) || ORDER_NOTE.equals(path);
     }
 
+    static final String PLANS = "/api/inspections";
+    static final String PLAN_DETAIL = PLANS + "?id=";
+    static final String PLAN_STATUS = PLANS + "/status";
+    static final String EXECUTE = PLANS + "/execute";
+    static final String RECORDS = "/api/inspection-records";
+    static final String RECORD_DETAIL = RECORDS + "?id=";
+    static final Pattern PLAN_ID = Pattern.compile("IP-[0-9]{1,15}");
+    static final Pattern RECORD_ID = Pattern.compile("IR-[0-9]{1,15}");
+
+    static boolean inspectionWrite(String path) {
+        return PLANS.equals(path) || PLAN_STATUS.equals(path) || EXECUTE.equals(path);
+    }
+
+    static boolean inspectionRoute(String path) {
+        return path.startsWith(PLANS) || path.startsWith(RECORDS);
+    }
+
+    static final String ENERGY = "/api/energy-history?hours=";
+
     // Customer point IDs are ASCII device.measure pairs. encodeURIComponent leaves them unchanged.
     private static final Pattern HISTORY = Pattern.compile(
-            "/api/history\\?point=([A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)&hours=(?:1|6|24)");
+            "/api/history\\?point=([A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)&hours=(?:1|6|24|168)");
 
     static boolean allowed(String method, String path) {
         if ("GET".equals(method)) {
             if (SESSION.equals(path) || "/api/telemetry".equals(path) || ALARMS.equals(path) || CONTROL.equals(path)) return true;
             if (path == null) return false;
-            if (ORDERS.equals(path)) return true;
+            if (ORDERS.equals(path) || PLANS.equals(path) || RECORDS.equals(path)
+                    || (ENERGY + "24").equals(path) || (ENERGY + "168").equals(path)) return true;
+            if (path.startsWith(PLAN_DETAIL)) return PLAN_ID.matcher(path.substring(PLAN_DETAIL.length())).matches();
+            if (path.startsWith(RECORD_DETAIL)) return RECORD_ID.matcher(path.substring(RECORD_DETAIL.length())).matches();
             if (path.startsWith(ORDER_DETAIL)) return ORDER_ID.matcher(path.substring(ORDER_DETAIL.length())).matches();
             if (path.startsWith(DETAIL)) return ALARM_ID.matcher(path.substring(DETAIL.length())).matches();
             Matcher history = HISTORY.matcher(path);
@@ -55,7 +77,7 @@ final class StationPolicy {
         }
         return "POST".equals(method)
                 && (LOGIN.equals(path) || LOGOUT.equals(path) || PASSWORD.equals(path) || alarmWrite(path)
-                || orderWrite(path) || switchRoute(path));
+                || orderWrite(path) || inspectionWrite(path) || switchRoute(path));
     }
 
     static String origin(String value, boolean debug) {

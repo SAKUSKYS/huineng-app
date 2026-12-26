@@ -72,7 +72,7 @@ public final class StationBridge {
         long until = Math.min(ticket.expires, SystemClock.elapsedRealtime() + DEADLINE_MS);
         try {
             workers.execute(() -> {
-                try { exchange(-1, ticket, ticket, ALARMS, null, until); }
+                try { exchange(-1, ticket, ticket, ALARMS, null, until, null, null); }
                 finally { done.run(); }
             });
         } catch (RejectedExecutionException busy) { done.run(); }
@@ -91,6 +91,8 @@ public final class StationBridge {
         boolean simulation;
         boolean manageAlarms;
         boolean viewOrders, manageOrders, viewAlarms;
+        boolean viewInspections, manageInspections, viewEnergy;
+        volatile InspectionAccess inspections = new InspectionAccess();
         final Set<String> orderDevices = new HashSet<>();
         final Map<String, Long> revisions = new HashMap<>();
         boolean model;
@@ -282,11 +284,15 @@ public final class StationBridge {
             return body != null && s.visiblePoints != null && s.visiblePoints.contains(body.optString("pointId"))
                     && (s.controlDevices || preview(s)) && (!SECURITY.equals(path) || s.csrf != null);
         }
+        if (inspectionWrite(path)) {
+            return body != null && (s.manageInspections || preview(s)) && s.inspections.mayWrite(path, body);
+        }
         if (orderWrite(path)) {
             if (body == null || !(s.manageOrders || preview(s))) return false;
             if (!ORDERS.equals(path)) return s.revisions.containsKey(body.optString("id"));
             if (body.has("alarmId")) return s.viewAlarms && s.alarmIds.contains(body.optString("alarmId"));
-            return s.orderDevices.contains(body.optString("device"));
+            if (body.has("device")) return s.orderDevices.contains(body.optString("device"));
+            return s.viewInspections && s.inspections.abnormal(body.optString("inspectionRecordId"));
         }
         return alarmWrite(path) && (s.manageAlarms || preview(s)) && body != null
                 && s.alarmIds.contains(body.optString("id"));
@@ -327,12 +333,25 @@ public final class StationBridge {
                 return;
             }
             boolean orderPost = orderWrite(path) && "POST".equals(method);
-            if (path.startsWith(ORDERS) && (!previous.verified || previous.favoritesKey == null || !previous.viewOrders)) {
+            boolean planPost = inspectionWrite(path) && "POST".equals(method);
+            boolean signedIn = previous.verified && previous.favoritesKey != null;
+            if (inspectionRoute(path) && !(signedIn && previous.viewInspections)) {
+                reply(id, 403, error("当前账号无权查看本站巡检。"));
+                return;
+            }
+            boolean energy = path.startsWith(ENERGY)
+                    || (path.startsWith("/api/history?") && path.endsWith("&hours=168"));
+            if (energy && !(signedIn && previous.viewEnergy)) {
+                reply(id, 403, error("当前账号无权查看本站能源历史。"));
+                return;
+            }
+            if (path.startsWith(ORDERS) && !(signedIn && previous.viewOrders)) {
                 reply(id, 403, error("当前账号无权查看本站工单。"));
                 return;
             }
-            boolean operation = alarmWrite(path) || orderPost || (switchRoute(path) && "POST".equals(method));
-            if (operation && !mayAct(previous, path, req.optJSONObject("body"))) {
+            JSONObject body = req.optJSONObject("body");
+            boolean operation = alarmWrite(path) || orderPost || planPost || (switchRoute(path) && "POST".equals(method));
+            if (operation && !mayAct(previous, path, body)) {
                 reply(id, 403, error("请核对操作权限和最新记录，或等待当前请求完成。"));
                 return;
             }
@@ -341,10 +360,14 @@ public final class StationBridge {
                 return;
             }
             byte[] payload;
-            if (orderPost) {
-                JSONObject body = req.getJSONObject("body");
-                validateOrder(path, body);
-                if (!ORDERS.equals(path) && previous.revisions.get(body.getString("id")) != body.getLong("revision")) {
+            if (orderPost || planPost) {
+                if (planPost) validateInspection(path, body);
+                else validateOrder(path, body);
+                if (planPost && !previous.inspections.current(body)) {
+                    reply(id, 409, error("巡检计划已更新，请刷新后核对。"));
+                    return;
+                }
+                if (orderPost && !ORDERS.equals(path) && previous.revisions.get(body.getString("id")) != body.getLong("revision")) {
                     reply(id, 409, error("工单已更新，请刷新后核对。"));
                     return;
                 }
@@ -360,9 +383,12 @@ public final class StationBridge {
             }
             Session ticket = active;
             long requestId = id;
-            long until = SystemClock.elapsedRealtime() + DEADLINE_MS;
+            long until = Math.min(previous.expires, SystemClock.elapsedRealtime() + DEADLINE_MS);
+            boolean transfer = orderPost && body.has("inspectionRecordId");
+            String reference = (planPost || transfer) ? body.optString(transfer ? "inspectionRecordId" : "id", null) : null;
+            InspectionAccess access = inspectionRoute(path) || transfer ? ticket.inspections : null;
             try {
-                workers.execute(() -> exchange(requestId, ticket, previous, path, payload, until));
+                workers.execute(() -> exchange(requestId, ticket, previous, path, payload, until, access, reference));
             } catch (RejectedExecutionException busy) {
                 if (operation) ticket.pendingId = -1;
                 else ticket.changing = false;
@@ -374,7 +400,7 @@ public final class StationBridge {
         }
     }
 
-    private static String orderText(JSONObject body, String key, int limit, boolean required) throws JSONException {
+    private static String textField(JSONObject body, String key, int limit, boolean required) throws JSONException {
         Object raw = body.get(key);
         if (!(raw instanceof String)) throw new IllegalArgumentException();
         String value = (String) raw;
@@ -383,53 +409,85 @@ public final class StationBridge {
         return value;
     }
 
-    private static long revision(JSONObject order) throws JSONException {
-        Object version = order.get("revision");
-        if (!(version instanceof Integer || version instanceof Long)
-                || order.getLong("revision") <= 0 || order.getLong("revision") > 9007199254740991L)
+    private static long positiveInteger(JSONObject body, String key, long max) throws JSONException {
+        Object raw = body.get(key);
+        if (!(raw instanceof Integer || raw instanceof Long) || body.getLong(key) <= 0 || body.getLong(key) > max)
             throw new IllegalArgumentException();
-        return order.getLong("revision");
+        return body.getLong(key);
+    }
+
+    static long revision(JSONObject item) throws JSONException {
+        return positiveInteger(item, "revision", 9007199254740991L);
+    }
+
+    private static void validateInspection(String path, JSONObject body) throws JSONException {
+        if (!PLANS.equals(path) || body.has("id")) {
+            if (!PLAN_ID.matcher(textField(body, "id", 18, true)).matches()) throw new IllegalArgumentException();
+            revision(body);
+        }
+        int fields;
+        if (PLANS.equals(path)) {
+            fields = body.has("id") ? 7 : 5;
+            textField(body, "device", 100, true);
+            textField(body, "name", 100, true);
+            textField(body, "checklist", 1000, true);
+            positiveInteger(body, "intervalDays", 365);
+            positiveInteger(body, "nextDue", 253370764800000L);
+        } else if (PLAN_STATUS.equals(path)) {
+            fields = 3;
+            if (!(body.get("active") instanceof Boolean)) throw new IllegalArgumentException();
+        } else {
+            String result = textField(body, "result", 8, true);
+            boolean abnormal = "abnormal".equals(result);
+            if (!abnormal && !"normal".equals(result)) throw new IllegalArgumentException();
+            if (abnormal || body.has("note")) textField(body, "note", 1000, abnormal);
+            fields = body.has("note") ? 4 : 3;
+        }
+        if (body.length() != fields) throw new IllegalArgumentException();
     }
 
     private static void validateOrder(String path, JSONObject body) throws JSONException {
         boolean create = ORDERS.equals(path);
         if (!create) {
-            if (!ORDER_ID.matcher(orderText(body, "id", 18, true)).matches()) throw new IllegalArgumentException();
+            if (!ORDER_ID.matcher(textField(body, "id", 18, true)).matches()) throw new IllegalArgumentException();
             revision(body);
         }
         if (create || ASSIGNMENT.equals(path)) {
-            if (!create || body.has("assignee")) orderText(body, "assignee", 60, false);
+            if (!create || body.has("assignee")) textField(body, "assignee", 60, false);
             if ((!create || body.has("priority"))
-                    && !orderText(body, "priority", 6, true).matches("low|normal|high|urgent"))
+                    && !textField(body, "priority", 6, true).matches("low|normal|high|urgent"))
                 throw new IllegalArgumentException();
         }
         int fields;
         if (create) {
             fields = 3 + (body.has("assignee") ? 1 : 0) + (body.has("priority") ? 1 : 0);
-            orderText(body, "title", 100, true);
-            orderText(body, "description", 1000, true);
+            textField(body, "title", 100, true);
+            textField(body, "description", 1000, true);
             if (body.has("alarmId")) {
-                if (!ALARM_ID.matcher(orderText(body, "alarmId", 26, true)).matches()) throw new IllegalArgumentException();
-            } else orderText(body, "device", 100, true);
+                if (!ALARM_ID.matcher(textField(body, "alarmId", 26, true)).matches()) throw new IllegalArgumentException();
+            } else if (body.has("inspectionRecordId")) {
+                if (!RECORD_ID.matcher(textField(body, "inspectionRecordId", 18, true)).matches())
+                    throw new IllegalArgumentException();
+            } else textField(body, "device", 100, true);
         } else if (ASSIGNMENT.equals(path)) {
             fields = 4;
         } else if (STATUS.equals(path)) {
-            String status = orderText(body, "status", 11, true);
+            String status = textField(body, "status", 11, true);
             fields = 3;
             if ("completed".equals(status)) {
                 fields++;
-                orderText(body, "completion", 1000, true);
+                textField(body, "completion", 1000, true);
             } else if (!"in_progress".equals(status)) throw new IllegalArgumentException();
         } else {
             fields = 3;
-            orderText(body, "message", 1000, true);
+            textField(body, "message", 1000, true);
         }
         if (body.length() != fields) throw new IllegalArgumentException();
     }
 
     // Session-local only. An older concurrent list response must not roll back a saved revision.
     private static void rememberOrder(Session session, JSONObject order) throws JSONException {
-        String code = orderText(order, "id", 18, true);
+        String code = textField(order, "id", 18, true);
         if (!ORDER_ID.matcher(code).matches()) throw new JSONException("order");
         session.revisions.merge(code, revision(order), Math::max);
     }
@@ -460,13 +518,14 @@ public final class StationBridge {
     }
 
     private void exchange(long id, Session ticket, Session previous, String path,
-                          byte[] payload, long until) {
+                          byte[] payload, long until, InspectionAccess access, String reference) {
         HttpURLConnection conn = null;
+        boolean answered = false;
         String failure = "无法连接站点，请检查地址和网络。";
         try {
             // A queued logout revokes only its captured token, even if the user switched sites.
             boolean logout = LOGOUT.equals(path);
-            if (active != ticket && !logout) {
+            if (!logout && (active != ticket || (access != null && access != ticket.inspections))) {
                 fail(id, "站点或登录状态已变更。");
                 return;
             }
@@ -479,7 +538,8 @@ public final class StationBridge {
             conn.setRequestProperty("Origin", ticket.origin);
             conn.setRequestProperty("Accept", "application/json");
             conn.setRequestProperty("Cache-Control", "no-store");
-            if (switchRoute(path) || (payload != null && (alarmWrite(path) || orderWrite(path)) && preview(previous)))
+            if (switchRoute(path) || (payload != null && preview(previous)
+                    && (alarmWrite(path) || orderWrite(path) || inspectionWrite(path))))
                 conn.setRequestProperty("X-Role", "operator");
             if (previous.cookie != null) conn.setRequestProperty("Cookie", previous.cookie);
             if (payload != null) {
@@ -530,7 +590,7 @@ public final class StationBridge {
                 }
             }
             synchronized (this) {
-                if (active != ticket && !logout) {
+                if (!logout && (active != ticket || (status != 401 && access != null && access != ticket.inspections))) {
                     fail(id, "站点或登录状态已变更。");
                     return;
                 }
@@ -545,8 +605,10 @@ public final class StationBridge {
                         if (next != ticket) stopAlerts();
                         next.verified = true;
                         next.favoritesKey = favoritesKey(next.origin, data);
-                        next.manageAlarms = next.manageOrders = false;
-                        next.viewOrders = next.viewAlarms = "demo".equals(data.optString("mode"));
+                        next.manageAlarms = next.manageOrders = next.manageInspections = false;
+                        next.viewOrders = next.viewAlarms = next.viewInspections = next.viewEnergy =
+                                "demo".equals(data.optString("mode"));
+                        next.inspections = new InspectionAccess();
                         next.orderDevices.clear();
                         next.revisions.clear();
                         next.simulation = next.model = next.viewDevices = next.controlDevices = false;
@@ -554,14 +616,20 @@ public final class StationBridge {
                         JSONObject user = data.optJSONObject("user");
                         JSONArray permissions = user == null ? null : user.optJSONArray("permissions");
                         if (next.csrf != null && permissions != null) {
+                            boolean here = currentStation(user);
                             for (int i = 0; i < permissions.length(); i++) {
-                                if ("workorders.view".equals(permissions.optString(i))) next.viewOrders = currentStation(user);
-                                if ("alarms.view".equals(permissions.optString(i))) next.viewAlarms = true;
+                                String permission = permissions.optString(i);
+                                if ("workorders.view".equals(permission)) next.viewOrders = here;
+                                if ("inspections.view".equals(permission)) next.viewInspections = here;
+                                if ("analysis.view".equals(permission) || "monitor.view".equals(permission)
+                                        || "devices.view".equals(permission)) next.viewEnergy = here;
+                                if ("alarms.view".equals(permission)) next.viewAlarms = true;
                                 if (user.optBoolean("sso")) continue;
-                                if ("workorders.manage".equals(permissions.optString(i))) next.manageOrders = true;
-                                if ("alarms.manage".equals(permissions.optString(i))) next.manageAlarms = true;
-                                if ("devices.view".equals(permissions.optString(i))) next.viewDevices = true;
-                                if ("devices.control".equals(permissions.optString(i))) next.controlDevices = true;
+                                if ("workorders.manage".equals(permission)) next.manageOrders = true;
+                                if ("inspections.manage".equals(permission)) next.manageInspections = true;
+                                if ("alarms.manage".equals(permission)) next.manageAlarms = true;
+                                if ("devices.view".equals(permission)) next.viewDevices = true;
+                                if ("devices.control".equals(permission)) next.controlDevices = true;
                             }
                         }
                         next.visiblePoints = null;
@@ -572,6 +640,12 @@ public final class StationBridge {
                         next.model = next.simulation && link != null && "simulation".equals(link.optString("mode"))
                                 && !link.optString("gatewayId").isEmpty()
                                 && (link.optJSONArray("channels") == null || link.getJSONArray("channels").length() == 0);
+                    } else if (inspectionRoute(path)) {
+                        if (status == 403 || status == 404 || status >= 500) {
+                            next.inspections = new InspectionAccess();
+                        } else if (status == 200 || status == 201) {
+                            access.accept(path, payload != null, reference, data);
+                        }
                     } else if (path.startsWith(ORDERS)) {
                         if (status == 403) {
                             next.orderDevices.clear();
@@ -585,6 +659,8 @@ public final class StationBridge {
                                 if (devices.get(i) instanceof String) next.orderDevices.add(devices.getString(i));
                             }
                         } else if (status == 200 || status == 201) {
+                            if (access != null && !reference.equals(data.optString("inspectionRecordId")))
+                                throw new JSONException("inspectionRecordId");
                             if (path.startsWith(ORDER_DETAIL)) {
                                 // The server returns zero-padded codes even for a short lookup such as WO-1.
                                 String code = data.optString("id");
@@ -610,6 +686,7 @@ public final class StationBridge {
                 }
                 if (ticket.pendingId == id && payload != null) ticket.pendingId = -1;
                 if (payload != null && path.startsWith(SESSION)) ticket.changing = false;
+                answered = true;
                 reply(id, status, data);
                 return;
             }
@@ -622,6 +699,12 @@ public final class StationBridge {
         } catch (IOException | RuntimeException unavailable) {
             // Never return exception messages, response bodies, cookies or passwords to logcat.
         } finally {
+            // A lost reply does not prove the station rolled back. Require a fresh read before retrying.
+            if (!answered && access != null) {
+                synchronized (this) {
+                    if (ticket.inspections == access) ticket.inspections = new InspectionAccess();
+                }
+            }
             if (payload != null) {
                 Arrays.fill(payload, (byte) 0);
                 synchronized (this) {

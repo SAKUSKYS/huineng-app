@@ -145,7 +145,7 @@ public final class StationHistoryTest {
     private void orderPermissions() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         AtomicReference<String> role = new AtomicReference<>("demo");
-        AtomicInteger writes = new AtomicInteger();
+        AtomicInteger writes = new AtomicInteger(), executions = new AtomicInteger();
         CountDownLatch started = new CountDownLatch(1), release = new CountDownLatch(1);
         server.createContext("/api/", exchange -> {
             String path = exchange.getRequestURI().getPath();
@@ -155,17 +155,34 @@ public final class StationHistoryTest {
                 if ("demo".equals(name)) response = "{\"mode\":\"demo\"}";
                 else {
                     String permissions = "hidden".equals(name) ? "[]" : "viewer".equals(name)
-                            ? "[\"workorders.view\"]" : "[\"workorders.view\",\"workorders.manage\"]";
+                            ? "[\"workorders.view\",\"inspections.view\",\"monitor.view\"]"
+                            : "no-inspections".equals(name) ? "[\"workorders.view\",\"workorders.manage\",\"inspections.manage\"]"
+                            : "[\"workorders.view\",\"workorders.manage\",\"inspections.view\",\"inspections.manage\",\"analysis.view\"]";
                     String scope = "outside".equals(name) ? "[]" : "[\"@current-station\"]";
                     response = "{\"mode\":\"authenticated\",\"csrfToken\":\"" + "c".repeat(43) +
                             "\",\"user\":{\"id\":\"local\",\"username\":\"staff\",\"permissions\":" + permissions +
                             ",\"siteScope\":" + scope + ",\"sso\":" + "sso".equals(name) + "}}";
                     exchange.getResponseHeaders().set("Set-Cookie", "huineng_session_api=" +
-                            "k".repeat(43) + "; Path=/api; Max-Age=60; HttpOnly");
+                            "k".repeat(43) + "; Path=/api; Max-Age=" + ("short".equals(name) ? 1 : 60) + "; HttpOnly");
                 }
             } else if (path.equals("/api/telemetry")) response = "{\"source\":\"simulation\",\"points\":[]}";
             else if (path.equals(StationPolicy.ALARMS)) response = "{\"events\":[{\"id\":\"simulation-1\"}]}";
-            else if ("POST".equals(exchange.getRequestMethod())) {
+            else if (StationPolicy.PLANS.equals(path) && "GET".equals(exchange.getRequestMethod())) {
+                response = "{\"plans\":[{\"id\":\"IP-000001\",\"revision\":1}],\"devices\":[\"一号柜\"]}";
+            } else if (StationPolicy.RECORDS.equals(path)) {
+                response = "{\"records\":[{\"id\":\"IR-000001\",\"result\":\"abnormal\"}],\"devices\":[\"一号柜\"]}";
+            } else if ("/api/energy-history".equals(path)) {
+                check(exchange.getRequestHeaders().getFirst("X-Role") == null, "energy operator header");
+                response = "{\"samples\":[{\"timestamp\":10,\"solarKw\":1.2,\"gapBefore\":true}],\"source\":\"simulation\"}";
+            } else if (StationPolicy.PLAN_STATUS.equals(path)) {
+                check("operator".equals(exchange.getRequestHeaders().getFirst("X-Role")), "missing operator header");
+                response = "{\"id\":\"IP-000001\",\"revision\":2,\"active\":true}";
+            } else if (StationPolicy.EXECUTE.equals(path)) {
+                executions.incrementAndGet();
+                check("operator".equals(exchange.getRequestHeaders().getFirst("X-Role")), "missing preview operator");
+                exchange.close(); // Simulate a committed write followed by a lost response.
+                return;
+            } else if ("POST".equals(exchange.getRequestMethod())) {
                 writes.incrementAndGet();
                 check("operator".equals(exchange.getRequestHeaders().getFirst("X-Role")), "demo operator header");
                 started.countDown();
@@ -186,34 +203,66 @@ public final class StationHistoryTest {
             int port = server.getAddress().getPort();
             String orders = StationPolicy.ORDERS, notes = StationPolicy.ORDER_NOTE;
             JSONObject note = new JSONObject().put("id", "WO-000001").put("revision", 1).put("message", "已复核");
+            JSONObject run = new JSONObject().put("id", "IP-000001").put("revision", 1).put("result", "normal");
+            send(port, 243, StationPolicy.PLANS); expect(243, 403);
+            send(port, 244, StationPolicy.ENERGY + "24"); expect(244, 403);
             send(port, 230, orders); expect(230, 403);
             send(port, 231, StationPolicy.SESSION); expect(231, 200);
             send(port, 232, orders); expect(232, 200);
             send(port, 233, notes, note); expect(233, 403);
+            send(port, 245, StationPolicy.PLANS); expect(245, 200);
+            send(port, 246, StationPolicy.EXECUTE, run); expect(246, 403);
             send(port, 234, "/api/telemetry"); expect(234, 200);
+            send(port, 247, StationPolicy.ENERGY + "168");
+            check(expect(247, 200).getJSONArray("samples").getJSONObject(0).getBoolean("gapBefore"), "energy gap lost");
             send(port, 235, notes, note);
             check(started.await(3, TimeUnit.SECONDS), "first note did not reach station");
             send(port, 236, notes, note); expect(236, 403);
+            send(port, 248, StationPolicy.EXECUTE, run); expect(248, 403);
             release.countDown();
             expect(235, 200);
             send(port, 237, orders); expect(237, 200);
             send(port, 238, notes, note); expect(238, 409);
-            for (String name : new String[]{"viewer", "outside", "hidden", "sso", "no-alarms"}) {
+            send(port, 256, StationPolicy.PLAN_STATUS, new JSONObject().put("id", "IP-000001")
+                    .put("revision", 1).put("active", true)); expect(256, 200);
+            send(port, 257, StationPolicy.PLANS); expect(257, 200);
+            send(port, 258, StationPolicy.EXECUTE, run); expect(258, 409);
+            send(port, 249, StationPolicy.EXECUTE, run.put("revision", 2)); expect(249, 0);
+            send(port, 250, StationPolicy.EXECUTE, run); expect(250, 403);
+            check(executions.get() == 1, "lost execution was replayed");
+            for (String name : new String[]{"viewer", "outside", "hidden", "sso", "no-alarms", "no-inspections"}) {
                 role.set(name);
                 openStation(port);
                 boolean read = !"outside".equals(name) && !"hidden".equals(name);
                 send(port, 239, orders); expect(239, read ? 200 : 403);
+                boolean mayReadPlans = read && !"no-inspections".equals(name);
+                send(port, 251, StationPolicy.PLANS); expect(251, mayReadPlans ? 200 : 403);
+                send(port, 252, StationPolicy.RECORDS); expect(252, mayReadPlans ? 200 : 403);
+                send(port, 253, StationPolicy.ENERGY + "24"); expect(253, mayReadPlans ? 200 : 403);
+                if (!"no-alarms".equals(name)) {
+                    send(port, 254, StationPolicy.EXECUTE, run); expect(254, 403);
+                    send(port, 255, orders, inspectionOrder("IR-000001")); expect(255, 403);
+                }
                 if ("no-alarms".equals(name)) {
                     send(port, 240, StationPolicy.ALARMS); expect(240, 200);
                     send(port, 241, orders, new JSONObject().put("title","检查").put("description","检查")
                             .put("alarmId","simulation-1"));
                     expect(241, 403);
-                } else {
+                } else if (!"no-inspections".equals(name)) {
                     send(port, 242, notes, note); expect(242, 403);
                 }
             }
-            check(writes.get() == 1, "denied writes left the bridge");
-            System.out.println("Work order roles, station scope, read-only SSO and overlapping writes passed.");
+            role.set("short");
+            openStation(port);
+            send(port, 259, StationPolicy.PLANS); expect(259, 200);
+            send(port, 260, StationPolicy.RECORDS); expect(260, 200);
+            Thread.sleep(1100); // The cookie and all associated plan/record grants have expired.
+            send(port, 261, StationPolicy.EXECUTE, run.put("revision", 1)); expect(261, 403);
+            send(port, 262, StationPolicy.ORDERS, inspectionOrder("IR-000001")); expect(262, 403);
+            send(port, 263, HISTORY + "168"); expect(263, 403);
+            send(port, 264, StationPolicy.ENERGY + "24"); expect(264, 403);
+            check(writes.get() == 1 && executions.get() == 1, "denied writes left the bridge");
+            System.out.println("Order, inspection and energy roles, station scope, expiry, SSO, lost and overlapping writes passed.");
         } finally {
             release.countDown();
             bridge.clearSession();
@@ -286,6 +335,85 @@ public final class StationHistoryTest {
         System.out.println("Isolated station work orders: manual, assignment, notes, start, finish, conflict, alarm reuse passed.");
     }
 
+    private static JSONObject inspectionOrder(String recordId) throws Exception {
+        return new JSONObject().put("inspectionRecordId", recordId).put("title", "复核异常")
+                .put("description", "核对柜内温度").put("priority", "high");
+    }
+
+    private void inspectionChecks(int port) throws Exception {
+        send(port, 300, StationPolicy.PLANS);
+        JSONObject feed = expect(300, 200);
+        check(feed.getJSONArray("plans").length() == 0, "fresh plans");
+        String device = feed.getJSONArray("devices").getString(0);
+        JSONObject plan = new JSONObject().put("device", device).put("name", "日巡查").put("checklist", "核温")
+                .put("intervalDays", 1).put("nextDue", System.currentTimeMillis());
+        for (Object invalid : new Object[]{-1, 0, 1.3, 366, "2", true}) {
+            send(port, 301, StationPolicy.PLANS, new JSONObject(plan.toString()).put("intervalDays", invalid));
+            expect(301, 0);
+        }
+        for (Object invalid : new Object[]{0, 253370764800001L, "1", false, 1.7}) {
+            send(port, 302, StationPolicy.PLANS, new JSONObject(plan.toString()).put("nextDue", invalid));
+            expect(302, 0);
+        }
+        for (String key : new String[]{"name", "checklist", "actor", "revision", "active"}) {
+            send(port, 303, StationPolicy.PLANS, new JSONObject(plan.toString()).put(key, "　"));
+            expect(303, 0);
+        }
+        send(port, 304, StationPolicy.PLANS, new JSONObject(plan.toString()).put("device", "unknown"));
+        expect(304, 403);
+        send(port, 305, StationPolicy.PLANS, plan);
+        JSONObject created = expect(305, 201);
+        String id = created.getString("id");
+        check(created.getInt("revision") == 1 && created.getBoolean("active"), "inspection creation");
+        send(port, 306, StationPolicy.PLANS, plan.put("id", id).put("revision", 1).put("intervalDays", 2));
+        check(expect(306, 200).getInt("revision") == 2, "plan edit");
+        send(port, 307, StationPolicy.PLANS, plan); expect(307, 409);
+        send(port, 308, StationPolicy.PLAN_DETAIL + "IP-1");
+        check(expect(308, 200).getInt("intervalDays") == 2, "plan detail");
+        JSONObject change = new JSONObject().put("id", id).put("revision", 2);
+        send(port, 309, StationPolicy.PLAN_STATUS, change.put("active", 0)); expect(309, 0);
+        send(port, 310, StationPolicy.PLAN_STATUS, change.put("active", false));
+        check(!expect(310, 200).getBoolean("active"), "paused");
+        JSONObject execution = new JSONObject().put("id", id).put("revision", 3).put("result", "normal");
+        send(port, 311, StationPolicy.EXECUTE, execution); expect(311, 409);
+        send(port, 312, StationPolicy.PLAN_STATUS, change.put("revision", 3).put("active", true));
+        check(expect(312, 200).getInt("revision") == 4, "resumed");
+        send(port, 313, StationPolicy.EXECUTE, execution.put("revision", 4));
+        JSONObject normal = expect(313, 201).getJSONObject("record");
+        send(port, 314, StationPolicy.ORDERS, inspectionOrder(normal.getString("id"))); expect(314, 403);
+        send(port, 315, StationPolicy.EXECUTE, execution); expect(315, 409);
+        execution.put("revision", 5).put("result", "abnormal");
+        send(port, 316, StationPolicy.EXECUTE, execution); expect(316, 0);
+        for (Object note : new Object[]{false, "   ", "x".repeat(1001)}) {
+            send(port, 317, StationPolicy.EXECUTE, execution.put("note", note)); expect(317, 0);
+        }
+        send(port, 318, StationPolicy.EXECUTE, execution.put("note", "温度偏高"));
+        JSONObject result = expect(318, 201);
+        check(result.getJSONObject("plan").getInt("revision") == 6, "plan revision after execution");
+        String recordId = result.getJSONObject("record").getString("id");
+        JSONObject order = inspectionOrder(recordId);
+        send(port, 319, StationPolicy.ORDERS, inspectionOrder("IR-999999")); expect(319, 403);
+        send(port, 320, StationPolicy.ORDERS, inspectionOrder(recordId).put("device", device)); expect(320, 0);
+        send(port, 321, StationPolicy.ORDERS, order);
+        JSONObject linked = expect(321, 201);
+        check(recordId.equals(linked.getString("inspectionRecordId")) && linked.isNull("alarmId"),
+                "inspection order linked to wrong source");
+        send(port, 322, StationPolicy.RECORDS);
+        check(expect(322, 200).getJSONArray("records").length() == 2, "execution count");
+        send(port, 323, StationPolicy.RECORD_DETAIL + recordId);
+        String orderId = linked.getString("id");
+        check(orderId.equals(expect(323, 200).getString("workOrderId")), "record did not link to order");
+        send(port, 324, StationPolicy.ORDERS, order);
+        check(orderId.equals(expect(324, 200).getString("id")), "duplicate order from inspection");
+        send(port, 325, HISTORY + "168");
+        check("in1.p".equals(expect(325, 200).getString("point")), "weekly point history");
+        for (String hours : new String[]{"24", "168"}) {
+            send(port, 326, StationPolicy.ENERGY + hours);
+            expect(326, 409); // The isolated customer fixture has no receiving gateway.
+        }
+        System.out.println("Isolated inspection plans, execution, abnormal order, weekly history and missing energy gateway passed.");
+    }
+
     private void sessionChecks() throws Exception {
         // The runner passes one ephemeral fixture via stdin. Never accept account data in argv.
         String input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)).readLine();
@@ -305,6 +433,7 @@ public final class StationHistoryTest {
         send(port, 55, HISTORY + "1");
         check("in1.p".equals(expect(55, 200).getString("point")), "authenticated history failed");
         orderChecks(port, fixture.getString("alarmId"));
+        inspectionChecks(port);
         send(port, 56, StationPolicy.LOGOUT, new JSONObject());
         check("[]".equals(bridge.favorites()) && !bridge.setFavorites("[]"), "logout leaked favorites");
         check("login".equals(expect(56, 200).getString("mode")), "logout failed");
@@ -316,6 +445,11 @@ public final class StationHistoryTest {
         send(port, 223, StationPolicy.ORDER_NOTE,
                 new JSONObject().put("id", "WO-000001").put("revision", 5).put("message", "跨会话"));
         expect(223, 403);
+        send(port, 327, StationPolicy.ORDERS, inspectionOrder("IR-000002")); expect(327, 403);
+        send(port, 328, StationPolicy.PLAN_STATUS, new JSONObject().put("id","IP-000001")
+                .put("revision",6).put("active",false)); expect(328, 403);
+        send(port, 329, StationPolicy.RECORD_DETAIL + "IR-2"); expect(329, 200);
+        send(port, 330, StationPolicy.ORDERS, inspectionOrder("IR-000002")); expect(330, 200);
         check("[]".equals(bridge.favorites()), "favorites leaked before telemetry authorization");
         send(port, 59, "/api/telemetry");
         expect(59, 200);
