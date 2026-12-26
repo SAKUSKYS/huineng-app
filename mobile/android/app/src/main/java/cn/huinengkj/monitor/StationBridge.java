@@ -43,6 +43,7 @@ public final class StationBridge {
     private static final int MAX_FAVORITES = 8;
     private static final String TELEMETRY = "/api/telemetry";
     private final boolean debug;
+    private final String appHeader;
     private final Consumer<String> deliver;
     private final SharedPreferences preferences;
     private final Consumer<Boolean> scan;
@@ -174,15 +175,10 @@ public final class StationBridge {
                 try {
                     if (active != ticket || closed) return;
                     long until = Math.min(ticket.expires, SystemClock.elapsedRealtime() + 28500);
-                    conn = (HttpURLConnection) new URL(ticket.origin + "/api/field-events?cursor=" + cursor).openConnection();
+                    conn = stationConnection(ticket.origin, "/api/field-events?cursor=" + cursor);
                     listener = conn;
-                    conn.setInstanceFollowRedirects(false);
-                    conn.setUseCaches(false);
                     conn.setConnectTimeout(Math.min(3500, remaining(until)));
                     conn.setReadTimeout(Math.min(24500, remaining(until)));
-                    conn.setRequestProperty("Cache-Control", "no-store");
-                    conn.setRequestProperty("Origin", ticket.origin);
-                    conn.setRequestProperty("Accept", "application/json");
                     if (ticket.cookie != null) conn.setRequestProperty("Cookie", ticket.cookie);
                     int status = conn.getResponseCode();
                     if (status == 401) {
@@ -253,9 +249,11 @@ public final class StationBridge {
         }
     }
 
-    StationBridge(boolean debug, Consumer<String> deliver, SharedPreferences preferences,
+    StationBridge(boolean debug, String version, Consumer<String> deliver, SharedPreferences preferences,
                   Consumer<Boolean> scan) {
         this.debug = debug;
+        this.appHeader = version != null && version.matches("[0-9]{1,9}([.][0-9]{1,9}){2}")
+                ? "android/" + version : null;
         this.deliver = deliver;
         this.preferences = preferences;
         this.scan = scan;
@@ -712,6 +710,19 @@ public final class StationBridge {
         return body.toString().getBytes(StandardCharsets.UTF_8);
     }
 
+    // Share only the installed release. Android's default User-Agent can include device and build details.
+    private HttpURLConnection stationConnection(String origin, String path) throws IOException {
+        HttpURLConnection conn = (HttpURLConnection) new URL(origin + path).openConnection();
+        conn.setInstanceFollowRedirects(false);
+        conn.setUseCaches(false);
+        conn.setRequestProperty("Origin", origin);
+        conn.setRequestProperty("Accept", "application/json");
+        conn.setRequestProperty("Cache-Control", "no-store");
+        conn.setRequestProperty("User-Agent", "Huineng-Android");
+        if (appHeader != null) conn.setRequestProperty("X-Huineng-App", appHeader);
+        return conn;
+    }
+
     private void exchange(long id, Session ticket, Session previous, String path,
                           byte[] payload, long until, InspectionAccess access, String reference) {
         HttpURLConnection conn = null;
@@ -724,15 +735,10 @@ public final class StationBridge {
                 fail(id, "站点或登录状态已变更。");
                 return;
             }
-            conn = (HttpURLConnection) new URL(ticket.origin + path).openConnection();
-            conn.setInstanceFollowRedirects(false);
-            conn.setUseCaches(false);
+            conn = stationConnection(ticket.origin, path);
             conn.setConnectTimeout(Math.min(6000, remaining(until)));
             conn.setReadTimeout(Math.min(8000, remaining(until)));
             conn.setRequestMethod(payload == null ? "GET" : "POST");
-            conn.setRequestProperty("Origin", ticket.origin);
-            conn.setRequestProperty("Accept", "application/json");
-            conn.setRequestProperty("Cache-Control", "no-store");
             if (switchRoute(path) || (payload != null && preview(previous)
                     && (alarmWrite(path) || orderWrite(path) || inspectionWrite(path) || fieldRoute(path))))
                 conn.setRequestProperty("X-Role", "operator");

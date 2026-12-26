@@ -40,7 +40,7 @@ public final class StationHistoryTest {
     private static final String FAVORITE = "[\"in1.p\"]";
     private final BlockingQueue<String> callbacks = new LinkedBlockingQueue<>();
     private final Map<String, String> saved = new HashMap<>();
-    private final StationBridge bridge = new StationBridge(true, callbacks::add, preferences(), ignored -> {});
+    private final StationBridge bridge = new StationBridge(true, null, callbacks::add, preferences(), ignored -> {});
 
     private SharedPreferences preferences() {
         return (SharedPreferences) Proxy.newProxyInstance(getClass().getClassLoader(),

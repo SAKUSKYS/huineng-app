@@ -131,12 +131,18 @@ public final class NotificationDataTest {
         check(delta.update(new JSONArray(), 1).isEmpty() && delta.activeCount() == 0, "confirmed zero alarms");
     }
 
-    private static void bridge() throws Exception {
+    private static void bridge(String version, String expectedHeader) throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         String cursor = "1234567890abcdef1234567890abcdef";
         AtomicInteger status = new AtomicInteger(200), requests = new AtomicInteger();
+        AtomicInteger identified = new AtomicInteger();
         server.createContext("/api/", exchange -> {
             requests.incrementAndGet();
+            com.sun.net.httpserver.Headers headers = exchange.getRequestHeaders();
+            if ("Huineng-Android".equals(headers.getFirst("User-Agent"))
+                    && (expectedHeader == null ? !headers.containsKey("X-Huineng-App")
+                        : java.util.Collections.singletonList(expectedHeader).equals(headers.get("X-Huineng-App"))))
+                identified.incrementAndGet();
             int code = 200;
             String response;
             switch (exchange.getRequestURI().getPath()) {
@@ -160,7 +166,7 @@ public final class NotificationDataTest {
         BlockingQueue<String> callbacks = new LinkedBlockingQueue<>();
         AtomicReference<String> account = new AtomicReference<>();
         Set<String> reads = new HashSet<>();
-        StationBridge bridge = new StationBridge(true, callbacks::add, null, ignored -> {});
+        StationBridge bridge = new StationBridge(true, version, callbacks::add, null, ignored -> {});
         bridge.watch = new StationBridge.AlertSink() {
             @Override public void session(String key, JSONObject user, boolean alarms, boolean work,
                                           boolean plans, long expires) {
@@ -206,6 +212,7 @@ public final class NotificationDataTest {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
             while (account.get() != null && System.nanoTime() < deadline) Thread.sleep(10);
             check(account.get() == null, "unauthorized event stream clears the session");
+            check(identified.get() == requests.get(), "station version header on session, polling and event requests");
             int before = requests.get();
             CompletableFuture<Boolean> empty = new CompletableFuture<>();
             bridge.pollAlarms(true, () -> empty.complete(true));
@@ -221,7 +228,9 @@ public final class NotificationDataTest {
         inspections();
         widget();
         activeAlarms();
-        bridge();
+        bridge("12.4.68", "android/12.4.68");
+        bridge(null, null);
+        bridge("1.2.3\r\nDevice: private", null);
         System.out.println("Reminders: assignments, dates, widget, background reads and subscription passed.");
     }
 }

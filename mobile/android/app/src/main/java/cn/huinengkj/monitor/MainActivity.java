@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageManager;
 import android.graphics.Color;
 import android.graphics.Insets;
 import android.graphics.drawable.GradientDrawable;
@@ -40,6 +41,15 @@ public final class MainActivity extends Activity {
     private StationBridge bridge;
     private AlarmWatch watch;
     private FieldTools field;
+
+    @SuppressWarnings("deprecation")
+    private String installedVersion() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (PackageManager.NameNotFoundException unavailable) {
+            return null;
+        }
+    }
 
     @Override
     @SuppressLint("SetJavaScriptEnabled")
@@ -92,7 +102,7 @@ public final class MainActivity extends Activity {
         settings.setDomStorageEnabled(false); // Only StationBridge may persist the verified station.
         web.setWebViewClient(new LocalPage());
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
-        bridge = new StationBridge(debug, script -> runOnUiThread(() -> {
+        bridge = new StationBridge(debug, installedVersion(), script -> runOnUiThread(() -> {
             if (web != null && START.equals(web.getUrl())) web.evaluateJavascript(script, null);
         }), getSharedPreferences("site_binding", MODE_PRIVATE),
                 imageOnly -> runOnUiThread(() -> startScan(imageOnly)));
