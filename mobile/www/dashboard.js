@@ -335,29 +335,33 @@ function detailDevice(panel,name) {
   headline.append(el('h3','',name),el('span',state.cls,state.label+' · '+state.count+'/'+rows.length+' 有效'))
   head.append(deviceIcon(rows),headline)
   const point = primaryPoint(rows)
-  const previous = panel.querySelector('#deviceHistory')
-  panel.replaceChildren(head)
+  const active = selected.mode || 'points'
+  const previous = active === 'trend' && panel.querySelector('#deviceHistory')
+  const summary = block('deviceSummary')
+  summary.append(head)
   const gateways = new Set(rows.map(p=>p.gatewayId || channelFor(p,gateway()).gatewayId).filter(Boolean))
   const info = []
   if (gateways.size>1) info.push(['网关',Array.from(gateways).join('、')])
   const times = rows.map(p=>reading(p).time).filter(t=>Number.isFinite(t))
   if (times.length) info.push(['最近采样',date(times.reduce((a,b)=>Math.max(a,b)),true)])
-  panel.append(fields(info))
+  summary.append(fields(info))
   if (gateways.size===1) {
     const [id] = gateways
-    panel.append(relation('deviceGateway','采集网关 · '+id,()=>window.linkMonitor.open(id)))
+    summary.append(relation('deviceGateway','采集网关 · '+id,()=>window.linkMonitor.open(id)))
   }
-  window.tablet.deviceLink(panel,rows)
-  window.switchPanel.link(panel,rows)
+  window.tablet.deviceLink(summary,rows)
+  window.switchPanel.link(summary,rows)
   const tabs = el('div','device-tabs')
-  const active = selected.mode || 'points'
   for (const [label,mode] of [['测点 '+rows.length,'points'],['历史趋势','trend'],['告警 '+(alarmFeed.data ? related.length : '—'),'alarms']]) {
     const b = button('',label,() => { selected.mode=mode; details() })
     b.dataset.pane = mode
     b.setAttribute('aria-pressed',String(active === mode))
     tabs.append(b)
   }
-  panel.append(tabs)
+  summary.append(tabs)
+  // Detaching the history subtree on each poll drops focus and restarts animations.
+  if (previous) panel.querySelector('#deviceSummary').replaceWith(summary)
+  else panel.replaceChildren(summary)
   if (active === 'trend') {
     const history = previous || block('deviceHistory')
     if (!previous) {
@@ -373,8 +377,8 @@ function detailDevice(panel,name) {
       picker.replaceChildren(...rows.map(r=>new Option((r.name || r.id)+(r.unit ? ' · '+r.unit : ''),r.id)))
     }
     const current = rows.find(r=>r.id===selected.historyId) || point
-    picker.value = current.id
-    panel.append(history)
+    if (picker.value !== current.id) picker.value = current.id
+    if (!previous) panel.append(history)
     mountTrend(history.lastChild,current,'device')
   } else if (active === 'alarms') {
     if (alarmFeed.error) panel.append(el('p','warn',alarmFeed.at ? '缓存记录 · '+date(alarmFeed.at,true) : alarmFeed.error))
@@ -450,7 +454,9 @@ function toggleFavorite() {
 function details() {
   const root = $('detail')
   if (selected.kind === 'switch') return window.switchPanel.mount(root,selected.id)
-  const y = $('sheet').scrollTop
+  const sheet = $('sheet'), y = sheet.scrollTop
+  // Reassigning even the same scrollTop interrupts a smooth jump to the chart.
+  const restoreScroll = () => { if (sheet.scrollTop !== y) sheet.scrollTop = y }
   $('detailBack').hidden = sheetHistory.length === 0
   $('favorite').hidden = selected.kind !== 'point'
   if (!$('detailInfo')) showText('favoriteError','')
@@ -467,12 +473,12 @@ function details() {
   const panel = $('detailInfo')
   if (selected.kind === 'connection') {
     window.linkMonitor.render(panel)
-    $('sheet').scrollTop = y
+    restoreScroll()
     return
   }
   if (selected.kind === 'device') {
     detailDevice(panel,selected.id)
-    if (selected && selected.kind === 'device') $('sheet').scrollTop = y
+    if (selected && selected.kind === 'device') restoreScroll()
     return
   }
   const point = selected.kind === 'point'
@@ -480,7 +486,7 @@ function details() {
   if (!item) return detailBack()
   if (point) detailPoint(panel,item)
   else detailAlarm(panel,item)
-  $('sheet').scrollTop = y
+  restoreScroll()
 }
 function connectionStatus(channel) {
   if (feed.error) return '连接中断'

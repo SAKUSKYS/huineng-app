@@ -47,8 +47,38 @@ try {
     assert.match(await $('#powerMapPanel').innerText(),/℃/)
     await tap('.pm-main')
     await tap('[data-pane=trend]')
-    await tap('#deviceTrend summary')
-    await shot('map-trend')
+    async function verifyPolling(device) {
+      await tap('#sheet .ht-range-toggle')
+      await tap('#sheet .ht-list summary')
+      await $('#sheet .ht-rows button').first().waitFor()
+      if (device) await shot('map-trend')
+      // The two poll responses render separately, including during a jump to a sample.
+      const held = await page.evaluate(()=>{
+        const sheet = document.querySelector('#sheet')
+        const row = sheet.querySelector('.ht-rows button')
+        sheet.scrollTop = sheet.scrollHeight
+        row.focus({preventScroll:true})
+        const before = sheet.scrollTop
+        render()
+        const held = sheet.scrollTop===before && document.activeElement===row
+        row.click()
+        render()
+        return held
+      })
+      assert.equal(held,true,'Polling must keep history controls mounted')
+      await page.waitForFunction(()=>{
+        const chart = document.querySelector('#sheet canvas')
+        const header = document.querySelector('#sheet header')
+        return document.activeElement===chart &&
+          chart.getBoundingClientRect().top >= header.getBoundingClientRect().bottom
+      })
+      assert.equal(await $('#sheet .ht-list[open] .ht-rows [aria-pressed=true]').count(),1)
+      assert.equal(await $('#sheet .ht-range-toggle').getAttribute('aria-expanded'),'true')
+    }
+    await verifyPolling(true)
+    await tap('[data-pane=points]')
+    await tap('#detail .point-row')
+    await verifyPolling(false)
     await tap('#close')
     await page.evaluate(()=>{feed.error='连接失败';render()})
     assert.equal(await $('#powerMapPanel [data-state="合闸"]').count(),0)
