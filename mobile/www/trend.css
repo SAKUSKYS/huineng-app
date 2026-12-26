@@ -92,6 +92,54 @@
 .hn-trend .ht-stats div:last-child dt::before { border:0; width:9px; height:2px; vertical-align:4px; background:var(--plot-blue) }
 .hn-trend .ht-stats dd { font-size:16px; font-weight:550; line-height:21px; margin:0; max-width:100% }
 #sheet .hn-trend canvas { scroll-margin-block:118px 60px }
+.ht-range:not([hidden]) { margin-top:10px; border-top:1px solid #29415b; font-size:14px }
+.ht-range:not([hidden])+.ht-list { margin-top:0 }
+.ht-range-toggle,.ht-range-footer { display:flex; align-items:center; gap:8px }
+.ht-range-toggle { width:100%; min-height:48px }
+.ht-range-toggle small { color:#a9bfd8; font-size:12px }
+.ht-range-toggle small:last-child { margin-left:auto }
+.ht-range-unit { max-width:32%; text-overflow:ellipsis; overflow:hidden; white-space:nowrap }
+.ht-range-unit:empty { display:none }
+.ht-range-toggle::after {
+  content:""; width:7px; height:7px; margin:-3px 6px 0 3px;
+  border:solid #85bcff; border-width:0 1.5px 1.5px 0; transform:rotate(45deg);
+}
+.ht-range-toggle[aria-expanded=true]::after { transform:translateY(3px) rotate(225deg) }
+.ht-range-row {
+  --endpoint:#6adcc6;
+  display:grid; grid-template-columns:66px minmax(0,1fr) 74px; gap:6px;
+  align-items:center; background:#0b192b; padding:0 6px; border-radius:7px;
+}
+.ht-range-row+.ht-range-row { --endpoint:#ffbf85; margin-top:3px }
+.ht-range-row button,.ht-range-footer button { font-size:13px; border-radius:6px; color:var(--endpoint) }
+.ht-range-row button:disabled { opacity:1 }
+.ht-range-row button:disabled span { display:none }
+.ht-range-row button:enabled { background:#1c3854; box-shadow:inset 0 0 0 1px #336180 }
+.ht-range-row>span { text-align:center; color:var(--endpoint); font-size:13px }
+.ht-range-row input {
+  margin:0; padding:0; height:44px; cursor:pointer; touch-action:pan-y;
+  accent-color:var(--endpoint); background:transparent;
+}
+@supports selector(input::-webkit-slider-thumb) {
+  .ht-range-row input { appearance:none }
+  .ht-range-row input::-webkit-slider-runnable-track {
+    height:4px; border-radius:2px; background:#36526f;
+  }
+  .ht-range-row input::-webkit-slider-thumb {
+    appearance:none; height:16px; width:16px; margin-top:-6px; border-radius:50%;
+    background:var(--endpoint); box-shadow:0 0 0 3px #0b192b;
+  }
+}
+.ht-range-stats { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); text-align:center; margin:12px 0 0 }
+.ht-range-stats div+div { border-left:1px solid #28415d }
+.ht-range-stats dt,.ht-range-footer small { color:#a9bfd8; font-size:12px }
+.ht-range-stats dd { font-size:16px; font-weight:600; margin:0 }
+.ht-range-footer { justify-content:space-between }
+.ht-range-footer button { flex:none; padding-inline:8px; color:#95cfff }
+@media(prefers-reduced-motion:no-preference) {
+  .ht-range-toggle::after { transition:transform .16s ease-out }
+  .ht-range-body:not([hidden]) { animation:ht-appear .16s ease-out }
+}
 .ht-list { margin-top:10px; border-block:1px solid #29415b; font-size:14px }
 .ht-list summary,.ht-tools,.ht-rows button,.ht-pager { display:flex; align-items:center; gap:8px }
 .ht-list summary { min-height:48px; cursor:pointer; list-style:none }

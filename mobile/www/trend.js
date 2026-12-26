@@ -120,6 +120,16 @@ window.monitorTrend = (() => {
       ctx.fillText('此段暂无采样',left+emptyWidth/2,(top+bottom)/2)
     }
 
+    const bounds = view.range?.bounds()
+    if (bounds) {
+      const [a,b] = bounds.map(s => x(s.time))
+      ctx.fillStyle = 'rgba(6,17,34,.52)'
+      ctx.fillRect(left,top,a-left,bottom-top)
+      ctx.fillRect(b,top,right-b,bottom-top)
+      ctx.fillStyle = 'rgba(95,203,229,.09)'
+      ctx.fillRect(a,top,b-a,bottom-top)
+    }
+
     const fill = ctx.createLinearGradient(0,top,0,bottom)
     fill.addColorStop(0,'rgba(53,163,255,.42)')
     fill.addColorStop(1,'rgba(40,133,248,.025)')
@@ -153,8 +163,14 @@ window.monitorTrend = (() => {
         ctx.fill(path)
       }
     }
+    if (bounds) bounds.forEach((s,i) => {
+      const color = i ? '#ffbf85' : '#6adcc6'
+      ctx.fillStyle = color
+      ctx.fillRect(Math.round(x(s.time))-1,top,2,bottom-top)
+      dot(x(s.time),y(s.value),4.5,color)
+    })
     const last = rows[rows.length-1]
-    if (last.value !== null && cursor == null) {
+    if (!bounds && last.value !== null && cursor == null) {
       dot(x(last.time),y(last.value),5,'rgba(98,186,255,.26)')
       dot(x(last.time),y(last.value),2.6,'#a3deff')
     }
@@ -195,6 +211,7 @@ window.monitorTrend = (() => {
     view.cursor = index
     view.stats.hidden = index != null
     view.inspector.hidden = index == null
+    view.range?.sync()
     view.list?.sync()
     if (index == null) view.timestamp.textContent = view.value.textContent = ''
     if (!view.model) {
@@ -219,6 +236,153 @@ window.monitorTrend = (() => {
       view.next.disabled = current === last
     }
     draw(view)
+  }
+
+  // Endpoints are always actual readings. The chart's model retains null and outage
+  // rows for disclosure, and source timestamps identify the selection across refreshes.
+  function installRange(view) {
+    const panel = node('div','ht-range')
+    const toggle = node('button','ht-range-toggle')
+    const duration = node('small'), unit = node('small','ht-range-unit')
+    const body = node('div','ht-range-body')
+    body.id = 'interval-'+view.key
+    toggle.type = 'button'
+    toggle.setAttribute('aria-controls',body.id)
+    toggle.append(node('strong','','区间统计'),unit,duration)
+    panel.append(toggle,body)
+    view.root.append(panel)
+
+    let model, samples = [], start, end, pinned = false, expired = false
+    const action = (label, fn) => {
+      const button = node('button','',label)
+      button.type = 'button'
+      button.onclick = fn
+      return button
+    }
+    const controls = ['起点','终点'].map((name,i) => {
+      const row = node('div','ht-range-row')
+      const input = node('input'), time = node('span')
+      input.type = 'range'
+      input.min = 0
+      input.setAttribute('aria-label','区间'+name)
+      const apply = action(name,() => move(samples.indexOf(model.rows[view.cursor])))
+      apply.setAttribute('aria-label','设为'+name)
+      apply.prepend(node('span','','设为'))
+      function move(n) {
+        if (n < 0) return
+        if (i) end = Math.max(start+1,n)
+        else start = Math.min(n,end-1)
+        pinned = true
+        expired = false
+        update()
+        select(view,model.rows.indexOf(samples[i ? end : start]))
+      }
+      input.oninput = () => move(input.valueAsNumber)
+      row.append(apply,input,time)
+      body.append(row)
+      return {input,time,apply}
+    })
+    const fields = node('dl','ht-range-stats')
+    const stats = ['首尾变化','极差','样本均值'].map(name => {
+      const pair = node('div'), value = node('dd')
+      pair.append(node('dt','',name),value)
+      fields.append(pair)
+      return value
+    })
+    const footer = node('div','ht-range-footer')
+    const count = node('small')
+    const all = action('全时段',() => {
+      pinned = expired = false
+      start = 0
+      end = samples.length-1
+      update()
+      select(view,null)
+    })
+    footer.append(count,all)
+    body.append(fields,footer)
+
+    function update() {
+      if (!model || body.hidden || panel.hidden) return
+      const a = samples[start], b = samples[end]
+      const cross = new Date(a.time).toDateString() !== new Date(b.time).toDateString()
+      unit.textContent = model.unit
+      const seconds = Math.floor((b.time-a.time)/1000)
+      duration.textContent = seconds ? [Math.floor(seconds/3600),Math.floor(seconds/60)%60,seconds%60]
+        .map((v,i) => v ? v+['小时','分','秒'][i] : '').join('') : '小于 1 秒'
+      controls.forEach(({input,time},i) => {
+        const sample = i ? b : a
+        input.max = samples.length-1
+        input.value = i ? end : start
+        input.setAttribute('aria-valuetext',clock(sample.time,true)+' '+number(sample.value,3)+' '+model.unit)
+        time.textContent = clock(sample.time,true).slice(cross ? 0 : 6)
+      })
+      const n = end-start+1
+      let min = Infinity, max = -Infinity, mean = 0, backfilled = 0
+      for (let j=start; j<=end; j++) {
+        const s = samples[j]
+        min = Math.min(min,s.value)
+        max = Math.max(max,s.value)
+        mean += s.value/n
+        if (s.backfilled) backfilled++
+      }
+      const delta = b.value-a.value
+      stats[0].textContent = (delta > 0 ? '+' : '')+number(delta,3)
+      stats[1].textContent = number(max-min,3)
+      stats[2].textContent = number(mean,3)
+      const missing = model.rows.indexOf(b)-model.rows.indexOf(a)+1 > n
+      count.replaceChildren('有效 '+n+' 条'+(backfilled ? ' · 含补传 '+backfilled+' 条' : ''))
+      if (missing) count.append(node('span','warn',' · 有缺测'))
+      if (expired) count.append(node('span','warn',' · 原选点已失效'))
+      all.disabled = !(pinned || expired)
+    }
+    function sync() {
+      if (model !== view.model) {
+        const times = pinned && samples.length && [samples[start].time,samples[end].time]
+        model = view.model
+        panel.hidden = !model || model.valid < 2 || view.options.point.id.endsWith('.s')
+        samples = panel.hidden ? [] : model.rows.filter(s => s.value !== null)
+        if (times) {
+          start = samples.findIndex(s => s.time===times[0])
+          end = samples.findIndex(s => s.time===times[1])
+          if (start < 0 || end < 0) {
+            pinned = false
+            expired = true
+          }
+        }
+        if (!pinned) {
+          start = 0
+          end = samples.length-1
+        }
+        update()
+      }
+      if (body.hidden || panel.hidden) return
+      const marker = view.cursor == null ? -1 : samples.indexOf(model.rows[view.cursor])
+      controls[0].apply.disabled = marker < 0 || marker >= end || marker === start
+      controls[1].apply.disabled = marker <= start || marker === end
+    }
+    function expand(open) {
+      body.hidden = !open
+      toggle.setAttribute('aria-expanded',String(open))
+      if (open) {
+        update()
+        sync()
+      } else unit.textContent = duration.textContent = ''
+    }
+    toggle.onclick = () => {
+      expand(body.hidden)
+      draw(view)
+      if (!body.hidden) panel.scrollIntoView({block:'nearest',
+        behavior:matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'})
+    }
+    panel.hidden = true
+    return {sync, bounds:() => !panel.hidden && !body.hidden ? [samples[start],samples[end]] : null,
+      reset() {
+        pinned = expired = false
+        model = null
+        samples = []
+        panel.hidden = true
+        expand(false)
+      }}
   }
 
   function installList(view) {
@@ -438,7 +602,10 @@ window.monitorTrend = (() => {
       return button
     })
     installCursor(view)
-    if (key === 'detail' || key === 'device') view.list = installList(view)
+    if (key === 'detail' || key === 'device') {
+      view.range = installRange(view)
+      view.list = installList(view)
+    }
     if (window.ResizeObserver) {
       view.observer = new ResizeObserver(() => draw(view))
       view.observer.observe(plot)
@@ -502,6 +669,7 @@ window.monitorTrend = (() => {
     view.id = id
     if (!old) {
       view.cursor = view.beforeDrag = null
+      view.range?.reset()
       view.list?.reset()
     }
     const name = point.name || point.id
