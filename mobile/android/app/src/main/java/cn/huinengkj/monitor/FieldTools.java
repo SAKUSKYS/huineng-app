@@ -1,10 +1,8 @@
 package cn.huinengkj.monitor;
 
-import android.Manifest;
 import android.app.Activity;
-import android.content.ClipData;
+import android.content.ContentResolver;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Matrix;
@@ -13,7 +11,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.print.PrintAttributes;
 import android.print.PrintManager;
-import android.provider.MediaStore;
 import android.util.Base64;
 import android.view.View;
 import android.view.Window;
@@ -28,15 +25,18 @@ import com.google.zxing.EncodeHintType;
 import com.google.zxing.common.BitMatrix;
 import com.google.zxing.qrcode.QRCodeWriter;
 
+import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
+import java.io.IOException;
 import java.io.InputStream;
 import java.util.Collections;
 import org.json.JSONObject;
 
 /** System UI and camera. Never expose file names, raw camera files or URIs to the renderer. */
 final class FieldTools {
-    static final int CAMERA = 912, ALBUM = 913, PERMISSION = 914;
+    static final int CAMERA = 912;
+    private static final int JPEG_LIMIT = 256 * 1024;
     private final Activity activity;
     private final WebView web;
     private int pending;
@@ -44,7 +44,8 @@ final class FieldTools {
     FieldTools(Activity activity, WebView web) {
         this.activity = activity;
         this.web = web;
-        PhotoShare.file(activity).delete();
+        // Remove any temporary capture left by an interrupted older build.
+        new File(activity.getCacheDir(), "field-capture.jpg").delete();
     }
     @SuppressWarnings("deprecation")
     void wall(boolean enabled) {
@@ -112,99 +113,91 @@ final class FieldTools {
             if (destroyed || pending != 0 || token <= 0) return;
             pending = token;
             try {
-                if (fromAlbum) {
-                    Intent picker = new Intent(Intent.ACTION_GET_CONTENT).setType("image/*")
-                            .addCategory(Intent.CATEGORY_OPENABLE).putExtra(Intent.EXTRA_LOCAL_ONLY,true);
-                    activity.startActivityForResult(picker,ALBUM);
-                } else if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-                    activity.requestPermissions(new String[]{Manifest.permission.CAMERA}, PERMISSION);
-                } else capture();
+                activity.startActivityForResult(new Intent(activity, ScanActivity.class)
+                        .putExtra(ScanActivity.PHOTO_MODE, true)
+                        .putExtra(ScanActivity.IMAGE_ONLY, fromAlbum), CAMERA);
             } catch (RuntimeException unavailable) { finish("", "无法打开相机或相册。"); }
         });
     }
-    void capture() {
+    void result(int status, Intent data) {
         if (pending == 0 || destroyed) return;
-        if (activity.checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
-            finish("", "相机权限未开启，可从相册选择。");
-            return;
-        }
-        try {
-            Uri target = PhotoShare.prepare(activity);
-            Intent camera = new Intent(MediaStore.ACTION_IMAGE_CAPTURE)
-                    .putExtra(MediaStore.EXTRA_OUTPUT, target)
-                    .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
-            camera.setClipData(ClipData.newRawUri("photo", target));
-            activity.startActivityForResult(camera,CAMERA);
-        } catch (RuntimeException unavailable) { finish("", "系统相机不可用，请从相册选择。"); }
-    }
-
-    void result(int code, int status, Intent data) {
-        if (pending == 0 || destroyed) return;
-        PhotoShare.revoke(activity);
         if (status != Activity.RESULT_OK) { finish("", ""); return; }
-        Uri uri = code==CAMERA ? Uri.fromFile(PhotoShare.file(activity)) : data == null ? null : data.getData();
-        if (uri == null || (code==ALBUM && !"content".equals(uri.getScheme()))) {
-            finish("", "无法读取图片。");
+        byte[] jpeg = data == null ? null : data.getByteArrayExtra(ScanActivity.JPEG);
+        if (jpeg == null || jpeg.length == 0 || jpeg.length > JPEG_LIMIT) {
+            String error = data == null ? null : data.getStringExtra(ScanActivity.ERROR);
+            finish("", error == null ? "无法读取图片。" : error);
             return;
         }
-        new Thread(() -> {
-            try {
-                String jpg = compress(uri);
-                activity.runOnUiThread(() -> finish(jpg, ""));
-            } catch (Exception | OutOfMemoryError badImage) {
-                activity.runOnUiThread(() -> finish("", "无法处理图片，请重新选择。"));
-            }
-        }, "field-photo").start();
+        finish(Base64.encodeToString(jpeg, Base64.NO_WRAP), "");
     }
 
-    private String compress(Uri uri) throws Exception {
-        android.content.ContentResolver resolver = activity.getContentResolver();
+    private interface ImageSource { InputStream open() throws IOException; }
+
+    static byte[] photoBytes(ContentResolver resolver, Uri uri) throws IOException {
+        return compress(() -> resolver.openInputStream(uri));
+    }
+
+    static byte[] photoBytes(byte[] data) throws IOException {
+        return compress(() -> new ByteArrayInputStream(data));
+    }
+
+    // Normalize EXIF orientation, strip all metadata and bound Binder/HTTP payloads.
+    // Both picker and sensor input are processed on ScanActivity's decoder thread.
+    private static byte[] compress(ImageSource source) throws IOException {
         BitmapFactory.Options opts = new BitmapFactory.Options();
         opts.inJustDecodeBounds = true;
-        try (InputStream in = resolver.openInputStream(uri)) { BitmapFactory.decodeStream(in,null,opts); }
+        try (InputStream in = source.open()) { BitmapFactory.decodeStream(in,null,opts); }
         int width = Math.max(opts.outWidth,opts.outHeight);
         if (width < 1 || width > 32000) throw new IllegalArgumentException();
         opts.inJustDecodeBounds = false;
         opts.inSampleSize = 1;
-        while (width/opts.inSampleSize > 1599) opts.inSampleSize *= 2;
+        while (width > 1600 * opts.inSampleSize) opts.inSampleSize *= 2;
         int exif = 1;
-        try (InputStream in = resolver.openInputStream(uri)) {
+        try (InputStream in = source.open()) {
             exif = new ExifInterface(in).getAttributeInt(ExifInterface.TAG_ORIENTATION,1);
-        } catch (java.io.IOException ignored) {}
+        } catch (IOException ignored) {}
         Bitmap image;
-        try (InputStream in = resolver.openInputStream(uri)) { image = BitmapFactory.decodeStream(in,null,opts); }
+        try (InputStream in = source.open()) { image = BitmapFactory.decodeStream(in,null,opts); }
         if (image==null) throw new IllegalArgumentException();
-        Matrix rotation = new Matrix();
-        if (exif==3 || exif==4) rotation.postRotate(180);
-        else if (exif==6 || exif==5) rotation.postRotate(90);
-        else if (exif==8 || exif==7) rotation.postRotate(270);
-        if (exif==2 || exif==4 || exif==5 || exif==7) rotation.postScale(-1,1);
-        if (!rotation.isIdentity()) {
-            Bitmap fixed = Bitmap.createBitmap(image,0,0,image.getWidth(),image.getHeight(),rotation,true);
-            if (fixed!=image) image.recycle();
-            image = fixed;
-        }
         try {
-            ByteArrayOutputStream output = new ByteArrayOutputStream();
-            for (int q=86; q>=38; q-=12) {
-                output.reset();
-                if (image.compress(Bitmap.CompressFormat.JPEG,q,output) && output.size()<=262144)
-                    return Base64.encodeToString(output.toByteArray(),Base64.NO_WRAP);
+            Matrix rotation = new Matrix();
+            if (exif==3 || exif==4) rotation.postRotate(180);
+            else if (exif==6 || exif==5) rotation.postRotate(90);
+            else if (exif==8 || exif==7) rotation.postRotate(270);
+            if (exif==2 || exif==4 || exif==5 || exif==7) rotation.postScale(-1,1);
+            if (!rotation.isIdentity()) {
+                Bitmap fixed = Bitmap.createBitmap(image,0,0,image.getWidth(),image.getHeight(),rotation,true);
+                if (fixed!=image) image.recycle();
+                image = fixed;
             }
-            throw new IllegalArgumentException();
+            ByteArrayOutputStream output = new ByteArrayOutputStream();
+            while (true) {
+                int longest = Math.max(image.getWidth(), image.getHeight());
+                if (longest <= 1600) {
+                    for (int q=86; q>=38; q-=12) {
+                        output.reset();
+                        if (image.compress(Bitmap.CompressFormat.JPEG,q,output) && output.size()<=JPEG_LIMIT)
+                            return output.toByteArray();
+                    }
+                }
+                // Highly textured equipment photos may still exceed the limit.
+                if (longest <= 640) throw new IOException();
+                float scale = Math.min(.75f, 1600f / longest);
+                Bitmap smaller = Bitmap.createScaledBitmap(image,
+                        Math.max(1, Math.round(image.getWidth() * scale)),
+                        Math.max(1, Math.round(image.getHeight() * scale)), true);
+                image.recycle();
+                image = smaller;
+            }
         } finally { image.recycle(); }
     }
     private void finish(String jpeg, String error) {
         if (destroyed) return;
-        PhotoShare.revoke(activity);
-        PhotoShare.file(activity).delete();
         int token = pending;
         pending = 0;
         web.evaluateJavascript("window.fieldKit.photo("+token+",'"+jpeg+"',"+JSONObject.quote(error)+")",null);
     }
     void close() {
         destroyed = true;
-        PhotoShare.revoke(activity);
-        PhotoShare.file(activity).delete();
     }
 }

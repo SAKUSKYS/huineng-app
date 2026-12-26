@@ -267,6 +267,10 @@ public final class StationBridge {
         return debug;
     }
 
+    synchronized boolean deviceScanning() {
+        return !closed && active != null && active.verified;
+    }
+
     @JavascriptInterface
     public void scanSite() {
         if (!closed) scan.accept(false);
@@ -988,6 +992,10 @@ public final class StationBridge {
     }
 
     void scanResult(String text, String error) {
-        if (!closed) deliver.accept("window.onHuinengScan(" + quote(text) + "," + quote(error) + ")");
+        scanResult(text, error, false);
+    }
+
+    void scanResult(String text, String error, boolean manual) {
+        if (!closed) deliver.accept("window.onHuinengScan(" + quote(text) + "," + quote(error) + "," + manual + ")");
     }
 }

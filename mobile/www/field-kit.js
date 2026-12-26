@@ -38,6 +38,7 @@ window.fieldKit = (() => {
     reset()
     const page=el('dialog','fk-page')
     page.id='fieldPanel'
+    page.dataset.kind=kind
     page.setAttribute('aria-label',titles[kind])
     const exit=link('返回',back,'link')
     const head=el('header')
@@ -57,7 +58,7 @@ window.fieldKit = (() => {
     page.append(head,info,body)
     page.oninput=()=>{ v.leave=false;exit.textContent='返回' }
     document.body.append(page)
-    page.showModal()
+    if (kind!=='scanner') page.showModal()
     ;({scanner,code,drafts,handover,photos,sites})[kind](v)
   }
   function sync() {
@@ -151,18 +152,38 @@ window.fieldKit = (() => {
     input.maxLength=64
     const scan=album=>{
       try { v.reading=true;station.scan(album) }
-      catch { v.reading=false;v.hint('当前设备不支持扫码。') }
+      catch { scanned('','当前设备不支持扫码。') }
     }
-    v.body.append(link('相机扫码',()=>scan(false)),link('从相册识别',()=>scan(true)),
-      input,link('按编码定位',()=>locate(v,input.value)))
+    input.autocomplete='off'
+    input.spellcheck=false
+    input.enterKeyHint='search'
+    input.setAttribute('aria-label','设备编码')
+    input.onkeydown=e=>{
+      if(e.key==='Enter' && !e.isComposing) { e.preventDefault(); locate(v,input.value) }
+    }
+    const methods=el('div','fk-methods')
+    const camera=link('相机扫码',()=>scan(false))
+    const album=link('从相册识别',()=>scan(true))
+    camera.prepend(icon('scan'))
+    album.prepend(icon('image'))
+    methods.append(camera,album)
+    const manual=el('div','fk-manual')
+    manual.append(input,link('按编码定位',()=>locate(v,input.value)))
+    v.codeInput=input
+    v.body.append(methods,manual)
     scan(false)
   }
-  function scanned(text,error) {
+  function scanned(text,error,manual) {
     const v=active
     if (!v?.reading || !current(v)) return false
     v.reading=false
     if (error) v.hint(error)
     else if (text) locate(v,text)
+    else if (!manual && !v.page.open) reset()
+    if (current(v)) {
+      if (!v.page.open) v.page.showModal()
+      if (manual) v.codeInput.focus()
+    }
     return true
   }
 

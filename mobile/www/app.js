@@ -237,9 +237,10 @@ $('scan').onclick = $('scanImage').onclick = e => {
   try { station.scan(e.currentTarget.id === 'scanImage') }
   catch (error) { showText('error',error.message) }
 }
-window.onHuinengScan = (text, error) => {
-  if (window.fieldKit?.scanned(text,error)) return
+window.onHuinengScan = (text, error, manual = false) => {
+  if (window.fieldKit?.scanned(text,error,manual)) return
   if (busy || $('entry').hidden || $('connection').hidden || $('activation').hidden) return
+  if (manual) return $('origin').focus()
   if (!text && !error) return
   $('origin').value = ''
   preview(null)

@@ -176,22 +176,27 @@ public final class MainActivity extends Activity {
         scanning = true;
         try {
             startActivityForResult(new Intent(this, ScanActivity.class)
+                    .putExtra(ScanActivity.DEVICE, bridge.deviceScanning())
                     .putExtra(ScanActivity.IMAGE_ONLY, imageOnly), REQUEST_SCAN);
         } catch (RuntimeException unavailable) {
             scanning = false;
-            bridge.scanResult("", "无法打开扫码页面，请手动输入站点。");
+            bridge.scanResult("", "无法打开扫码页面，请手动输入。");
         }
     }
 
     @Override
     protected void onActivityResult(int request, int status, Intent data) {
         super.onActivityResult(request, status, data);
-        if (request == FieldTools.CAMERA || request == FieldTools.ALBUM) {
-            field.result(request, status, data);
+        if (request == FieldTools.CAMERA) {
+            field.result(status, data);
             return;
         }
         if (request != REQUEST_SCAN || !scanning) return;
         scanning = false;
+        if (status == ScanActivity.MANUAL) {
+            bridge.scanResult("", "", true);
+            return;
+        }
         if (status != RESULT_OK || data == null) {
             bridge.scanResult("", "");
             return;
@@ -232,8 +237,7 @@ public final class MainActivity extends Activity {
 
     @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
         super.onRequestPermissionsResult(code, permissions, results);
-        if (code == FieldTools.PERMISSION) field.capture();
-        else watch.permissions(code);
+        watch.permissions(code);
     }
 
     @Override

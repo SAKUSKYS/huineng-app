@@ -164,8 +164,11 @@ function Test-AndroidPackage([string]$Path) {
         if ($table.CompressedLength -ne $table.Length) { throw 'Compressed Android resources.arsc.' }
         $dex = [IO.StreamReader]::new($zip.GetEntry('classes.dex').Open(), [Text.Encoding]::ASCII)
         try { $classesText = $dex.ReadToEnd() } finally { $dex.Dispose() }
-        foreach ($className in 'MainActivity','StationPolicy','StationBridge','ScanActivity','SiteQr') {
+        foreach ($className in 'MainActivity','StationPolicy','StationBridge','ScanActivity','ScanPanel','SiteQr') {
             if (!$classesText.Contains("Lcn/huinengkj/monitor/$className;")) { throw "Missing class $className" }
+        }
+        if ($tree.Contains('PhotoShare') -or $classesText.Contains('android.media.action.IMAGE_CAPTURE')) {
+            throw 'This build must capture photos inside the app.'
         }
         if (!$classesText.Contains('Lcom/google/zxing/qrcode/QRCodeReader;')) { throw 'Missing ZXing.' }
         if ($classesText.Contains('Lcn/huinengkj/monitor/SiteQrTest;')) { throw 'Test leaked into APK.' }
