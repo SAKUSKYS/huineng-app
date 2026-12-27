@@ -237,7 +237,7 @@ public final class StationBridge {
         boolean simulation;
         boolean manageAlarms;
         boolean viewOrders, manageOrders, viewAlarms;
-        boolean viewInspections, manageInspections, viewEnergy;
+        boolean viewInspections, manageInspections, viewEnergy, viewCollection;
         volatile InspectionAccess inspections = new InspectionAccess();
         final Set<String> orderDevices = new HashSet<>();
         final Map<String, Long> revisions = new HashMap<>();
@@ -517,6 +517,13 @@ public final class StationBridge {
                 reply(id, 403, error("当前账号无权查看本站巡检。"));
                 return;
             }
+            if (EDGE_COLLECTION.equals(path)) {
+                if (!req.isNull("body")) throw new IllegalArgumentException();
+                if (!signedIn || previous.visiblePoints == null || !(previous.viewCollection || preview(previous))) {
+                    reply(id, 403, error("当前账号无权读取现场队列。"));
+                    return;
+                }
+            }
             boolean historyRead = path.startsWith(ENERGY) || path.startsWith(QUALITY) || path.startsWith(STATISTICS)
                     || (path.startsWith("/api/history?") && (path.contains("&hours=168")
                     || path.contains("&end=")));
@@ -762,7 +769,8 @@ public final class StationBridge {
             conn.setConnectTimeout(Math.min(6000, remaining(until)));
             conn.setReadTimeout(Math.min(8000, remaining(until)));
             conn.setRequestMethod(payload == null ? "GET" : "POST");
-            if (switchRoute(path) || (payload != null && preview(previous)
+            if (switchRoute(path) || (EDGE_COLLECTION.equals(path) && preview(previous))
+                    || (payload != null && preview(previous)
                     && (alarmWrite(path) || orderWrite(path) || inspectionWrite(path) || fieldRoute(path))))
                 conn.setRequestProperty("X-Role", "operator");
             if (previous.cookie != null) conn.setRequestProperty("Cookie", previous.cookie);
@@ -853,6 +861,7 @@ public final class StationBridge {
                         JSONObject user = data.optJSONObject("user");
                         next.localAccount = next.cookie != null && next.favoritesKey != null && user != null
                                 && !user.optBoolean("sso");
+                        next.viewCollection = next.localAccount && Boolean.TRUE.equals(user.opt("administrator"));
                         JSONArray permissions = user == null ? null : user.optJSONArray("permissions");
                         if (next.csrf != null && permissions != null) {
                             boolean here = currentStation(user);

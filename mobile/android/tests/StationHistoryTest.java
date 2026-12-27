@@ -166,6 +166,7 @@ public final class StationHistoryTest {
                     String scope = "outside".equals(name) ? "[]" : "[\"@current-station\"]";
                     response = "{\"mode\":\"authenticated\",\"csrfToken\":\"" + "c".repeat(43) +
                             "\",\"user\":{\"id\":\"local\",\"username\":\"staff\",\"permissions\":" + permissions +
+                            ",\"administrator\":" + ("admin".equals(name) || "sso".equals(name)) +
                             ",\"siteScope\":" + scope + ",\"sso\":" + "sso".equals(name) + "}}";
                     exchange.getResponseHeaders().set("Set-Cookie", "huineng_session_api=" +
                             "k".repeat(43) + "; Path=/api; Max-Age=" + ("short".equals(name) ? 1 : 60) + "; HttpOnly");
@@ -176,6 +177,13 @@ public final class StationHistoryTest {
                 response = "{\"plans\":[{\"id\":\"IP-000001\",\"revision\":1}],\"devices\":[\"一号柜\"]}";
             } else if (StationPolicy.RECORDS.equals(path)) {
                 response = "{\"records\":[{\"id\":\"IR-000001\",\"result\":\"abnormal\"}],\"devices\":[\"一号柜\"]}";
+            } else if (StationPolicy.EDGE_COLLECTION.equals(path)) {
+                String preview = exchange.getRequestHeaders().getFirst("X-Role");
+                check("GET".equals(exchange.getRequestMethod()), "unexpected queue write");
+                check("demo".equals(role.get()) ? "operator".equals(preview)
+                        : "admin".equals(role.get()) && preview == null
+                        && exchange.getRequestHeaders().getFirst("Cookie") != null, "unexpected queue access");
+                response = "{}";
             } else if (StationPolicy.QUALITY.equals(path) || "/api/history-statistics".equals(path)) {
                 check(exchange.getRequestHeaders().getFirst("X-Role") == null, "unexpected operator role");
                 response = "{}";
@@ -215,6 +223,7 @@ public final class StationHistoryTest {
             send(port, 243, StationPolicy.PLANS); expect(243, 403);
             send(port, 244, StationPolicy.ENERGY + "24"); expect(244, 403);
             String stats = StationPolicy.STATISTICS + "in1.p&days=1&hour=0";
+            send(port, 380, StationPolicy.EDGE_COLLECTION); expect(380, 403);
             send(port, 270, StationPolicy.QUALITY); expect(270, 403);
             send(port, 271, stats); expect(271, 403);
             send(port, 230, orders); expect(230, 403);
@@ -223,7 +232,10 @@ public final class StationHistoryTest {
             send(port, 233, notes, note); expect(233, 403);
             send(port, 245, StationPolicy.PLANS); expect(245, 200);
             send(port, 246, StationPolicy.EXECUTE, run); expect(246, 403);
+            send(port, 381, StationPolicy.EDGE_COLLECTION); expect(381, 403);
             send(port, 234, "/api/telemetry"); expect(234, 200);
+            send(port, 382, StationPolicy.EDGE_COLLECTION); expect(382, 200);
+            send(port, 383, StationPolicy.EDGE_COLLECTION, new JSONObject()); expect(383, 0);
             send(port, 247, StationPolicy.ENERGY + "168");
             check(expect(247, 200).getJSONArray("samples").getJSONObject(0).getBoolean("gapBefore"), "energy gap lost");
             send(port, 235, notes, note);
@@ -251,6 +263,7 @@ public final class StationHistoryTest {
                 send(port, 251, StationPolicy.PLANS); expect(251, mayReadPlans ? 200 : 403);
                 send(port, 252, StationPolicy.RECORDS); expect(252, mayReadPlans ? 200 : 403);
                 send(port, 253, StationPolicy.ENERGY + "24"); expect(253, mayReadPlans ? 200 : 403);
+                send(port, 384, StationPolicy.EDGE_COLLECTION); expect(384, 403);
                 send(port, 272, StationPolicy.QUALITY); expect(272, mayReadPlans ? 200 : 403);
                 send(port, 273, stats); expect(273, mayReadPlans ? 200 : 403);
                 if (!"no-alarms".equals(name)) {
@@ -266,6 +279,9 @@ public final class StationHistoryTest {
                     send(port, 242, notes, note); expect(242, 403);
                 }
             }
+            role.set("admin");
+            openStation(port);
+            send(port, 385, StationPolicy.EDGE_COLLECTION); expect(385, 200);
             role.set("short");
             openStation(port);
             send(port, 259, StationPolicy.PLANS); expect(259, 200);
@@ -804,7 +820,13 @@ public final class StationHistoryTest {
                 JSONObject stats = test.expect(402, 200);
                 check(stats.getString("point").equals("in1.p") && stats.getLong("stepMs") == 60000
                         && stats.getJSONArray("buckets").length() <= 60, "hourly statistics");
-                System.out.println("Station minute coverage and hourly statistics read successfully.");
+                test.send(18741, 403, "/api/telemetry");
+                String gateway = test.expect(403, 200).getJSONObject("delivery").getString("gatewayId");
+                test.send(18741, 404, StationPolicy.EDGE_COLLECTION);
+                JSONObject edge = test.expect(404, 200);
+                check(gateway.equals(edge.getString("gatewayId")) && edge.has("backfill") && edge.has("outbox"),
+                        "queue and telemetry must refer to the same station channel");
+                System.out.println("Station minute coverage, hourly statistics and read-only queue passed.");
             }
             check(test.callbacks.poll(200, TimeUnit.MILLISECONDS) == null, "duplicate callback");
         } finally {

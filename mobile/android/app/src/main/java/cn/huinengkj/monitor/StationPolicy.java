@@ -67,6 +67,7 @@ final class StationPolicy {
 
     static final String ENERGY = "/api/energy-history?hours=";
 
+    static final String EDGE_COLLECTION = "/api/edge-collection";
     static final String QUALITY = "/api/history-quality";
     static final String STATISTICS = "/api/history-statistics?point=";
     private static final String DATE = "[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])";
@@ -92,6 +93,7 @@ final class StationPolicy {
             if (path.startsWith(RECORD_DETAIL)) return RECORD_ID.matcher(path.substring(RECORD_DETAIL.length())).matches();
             if (path.startsWith(ORDER_DETAIL)) return ORDER_ID.matcher(path.substring(ORDER_DETAIL.length())).matches();
             if (path.startsWith(DETAIL)) return ALARM_ID.matcher(path.substring(DETAIL.length())).matches();
+            if (EDGE_COLLECTION.equals(path)) return true;
             if (path.startsWith(QUALITY)) return QUALITY_QUERY.matcher(path).matches();
             if (path.startsWith(STATISTICS)) {
                 Matcher stats = STATISTICS_QUERY.matcher(path);

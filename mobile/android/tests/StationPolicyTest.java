@@ -23,6 +23,11 @@ public final class StationPolicyTest {
             expect(false, method, "/api/session/devices?id=1");
         }
         expect(false, "DELETE", "/api/session/devices");
+        expect(true, "GET", StationPolicy.EDGE_COLLECTION);
+        for (String method : new String[]{"POST", "PATCH", "DELETE", "PUT", "HEAD"})
+            expect(false, method, StationPolicy.EDGE_COLLECTION);
+        for (String suffix : new String[]{"?", "?action=status", "/pause", "?gatewayId=other", "#x", "/"})
+            expect(false, "GET", StationPolicy.EDGE_COLLECTION + suffix);
         String longest = new String(new char[62]).replace('\0', 'x') + ".p";
         for (String suffix : new String[]{"", "?date=2026-01-01"}) {
             expect(true, "GET", StationPolicy.QUALITY + suffix);
