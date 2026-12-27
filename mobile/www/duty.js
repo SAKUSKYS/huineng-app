@@ -3,7 +3,8 @@
 // The operations lists remain the source of truth for both the queue and the
 // original editors. Only replay-specific reads are cached here, per session.
 window.duty = (() => {
-  const captions = {queue:'值班工作台',replay:'告警回放',journal:'设备履历',review:'巡检复查'}
+  const captions = {queue:'值班工作台',replay:'告警回放',journal:'设备履历',review:'巡检复查',
+    archive:'现场留档',record:'现场记录'}
   const hour = 3600000
   const cache = new Map(), stack = []
   const canAlarm = ()=>sitePermission('alarms.view')
@@ -47,8 +48,12 @@ window.duty = (() => {
     const show = ()=>openSheet(kind,id)
     if (!window.fieldOps.guard(show)) show()
   }
-  function open(kind,id,device) {
+  function open(kind,id,device,capture=false) {
     if (!session || sample || !Object.hasOwn(captions,kind)) return
+    const record = kind==='record' && view?.kind==='archive' && !view.loading &&
+      view.resources.get('留档目录')?.data?.items.find(a=>a.id===id)
+    if (kind==='archive' && !window.alarmCapture.permitted() ||
+        kind==='record' && !window.alarmCapture.allowed(record)) return
     if (kind==='review' && !window.inspections.canRead() || kind==='replay' && !eventById(id) ||
         !canAlarm() && !window.inspections.canRead() && !window.workOrders.canRead()) return
     if (view) {
@@ -75,7 +80,8 @@ window.duty = (() => {
       document.body.append(dialog)
       dialog.showModal()
     }
-    view = {kind,id,device,hours:1,limit:40,scroll:0,resources:new Map()}
+    view = {kind,id,device,capture,record,hours:1,limit:40,scroll:0,resources:new Map()}
+    if (kind==='archive') Object.assign(view,{days:30,pages:[]})
     scroll.scrollTop = 0
     load(false)
   }
@@ -84,9 +90,16 @@ window.duty = (() => {
     if (!v || v.loading) return
     v.loading = true
     const tasks = []
-    if (manual && v.kind!=='review' && canAlarm()) tasks.push(refresh())
+    if (manual && !['review','archive','record'].includes(v.kind) && canAlarm()) tasks.push(refresh())
     if (v.kind==='replay') tasks.push(readReplay(v))
-    else {
+    else if (v.kind==='archive') {
+      const before = v.pages[v.pages.length-1]
+      const path = 'alarm-captures?days='+v.days+(before?'&before='+before:'')
+      if (window.alarmCapture.permitted())
+        tasks.push(read(v,'留档目录',path,data=>window.alarmCapture.validDirectory(data,v.days,before)))
+    } else if (v.kind==='record') {
+      if (window.alarmCapture.allowed(v.record)) tasks.push(readCapture(v,v.record))
+    } else {
       if (window.workOrders.canRead()) tasks.push(window.workOrders.reload())
       if (window.inspections.canRead()) tasks.push(window.inspections.reload())
     }
@@ -98,8 +111,8 @@ window.duty = (() => {
   function sources() {
     const rows = []
     const {kind,resources} = view
-    if (canAlarm() && kind!=='review') rows.push(['告警',alarmFeed.at,alarmFeed.error])
-    if (kind!=='replay') {
+    if (canAlarm() && !['review','archive','record'].includes(kind)) rows.push(['告警',alarmFeed.at,alarmFeed.error])
+    if (kind!=='replay' && kind!=='archive' && kind!=='record') {
       for (const [name,api] of [['工单',window.workOrders],['巡检',window.inspections]]) {
         if (api.canRead()) rows.push([name,api.data.received,api.data.problem])
       }
@@ -122,7 +135,8 @@ window.duty = (() => {
     reload.disabled = !!view.loading
   }
   function signature(rows) {
-    const a = view.kind==='review' ? [] : alarms().map(r=>[r.id,r.end,r.acknowledgedAt,r.workOrderId])
+    const a = ['review','archive','record'].includes(view.kind) ? [] :
+      alarms().map(r=>[r.id,r.pointId,r.start,r.end,r.acknowledgedAt,r.workOrderId])
     return JSON.stringify([iso(Date.now()),a,rows.map(([key,at,error])=>[key,key==='告警'?!!at:at,error])])
   }
   // Called from the existing telemetry render loop. A newer receipt alone must
@@ -144,7 +158,7 @@ window.duty = (() => {
     const rows = sources()
     freshness(rows)
     view.signature = signature(rows)
-    ;({queue,journal,review,replay})[view.kind]()
+    ;({queue,journal,review,replay,archive,record})[view.kind]()
   }
 
   function tabs(root,options,active,select) {
@@ -213,6 +227,7 @@ window.duty = (() => {
     if (wo && window.fieldKit) actions.append(button('','交接班',()=>kit('handover')))
     if (ip && window.fieldKit?.canDraft()) actions.append(button('','离线巡检',()=>kit('drafts')))
     if (actions.childElementCount) left.append(actions)
+    if (window.alarmCapture.permitted()) left.append(line('现场留档','告警前后原始读数','近 30 天',()=>open('archive')))
     right.append(el('h3','',join(label,key==='mine' && owners[0])))
     list(right,items,make,at?'暂无匹配记录':'暂无可用数据')
     if (canHistory() && allPoints().length) {
@@ -401,15 +416,68 @@ window.duty = (() => {
     const error = !status?'连接中断':status===403?'无查看权限':status===404?'未开放或不存在':
       status===200?'数据格式异常':data.error || '读取失败'
     if (status>=400 && status<500) {
-      for (const [id,r] of cache) if (id===key || status===403 && r.name===name) cache.delete(id)
+      const revoked = status===403 && ['留档目录','现场留档'].includes(name) ? ['留档目录','现场留档'] : [name]
+      for (const [id,r] of cache) if (id===key || status===403 && revoked.includes(r.name)) cache.delete(id)
       for (const prior of [...stack,view]) {
-        if (status===403 || prior.resources.get(name)?.key===key) {
-          if (prior.resources.has(name)) prior.resources.set(name,{error})
+        for (const item of revoked) {
+          if (prior.resources.has(item) && (status===403 || prior.resources.get(item).key===key))
+            prior.resources.set(item,{error})
         }
       }
     }
     v.resources.set(name,{...cache.get(key),error})
   }
+  function readCapture(v,a) {
+    const path = 'alarm-capture?id='+a.id
+    return read(v,'现场留档',path,d=>window.alarmCapture.valid(d,a),path+'@'+a.pointId+'@'+a.start)
+  }
+
+  function archive() {
+    if (!window.alarmCapture.permitted()) return left.append(el('p','empty','无查看权限'))
+    const {days,pages,resources,loading} = view
+    const resource = resources.get('留档目录')
+    const data = resource?.data
+    function change(days,pages) {
+      if (loading) return
+      view = {...view,days,pages,resources:new Map()}
+      scroll.scrollTop = 0
+      load(false)
+    }
+    tabs(left,[[1,'近 24 小时'],[7,'近 7 天'],[30,'近 30 天']],days,d=>change(d,[]))
+    if (!data) {
+      right.append(el('p','empty',loading?'正在读取目录…':resource?.error==='未开放或不存在'?
+        '本站未提供现场留档':resource?.error || '无查看权限'))
+      return
+    }
+    left.append(el('small','','北京时间 · 查询于 '+window.alarmCapture.stamp(data.generatedAt)))
+    const pager = el('div','duty-pair capture-pages')
+    const prev = button('','上一页',()=>change(days,pages.slice(0,-1)))
+    const next = button('','下一页',()=>change(days,[...pages,data.nextBefore]))
+    prev.disabled = loading || !pages.length
+    next.disabled = loading || !data.nextBefore
+    pager.append(prev,el('small','','第 '+(pages.length+1)+' 页 · '+data.items.length+' 条'),next)
+    left.append(pager)
+    list(right,data.items,a=>{
+      const row = line(a.message,join(a.device,a.pointId,a.gatewayId)+'\n'+window.alarmCapture.stamp(a.start),
+        a.value+' '+a.unit,()=>open('record',a.id),'level'+a.level)
+      row.disabled = loading
+      return row
+    },'此时段没有现场留档')
+  }
+
+  function record() {
+    const a = view.record
+    if (!window.alarmCapture.allowed(a)) return left.append(el('p','empty','无查看权限'))
+    const resource = view.resources.get('现场留档')
+    if (resource?.data) {
+      left.append(el('h3','',a.message),el('small','',join(a.device,alarmNumber(a.id),window.alarmCapture.stamp(a.start))))
+    }
+    const chart = el('div','group duty-chart')
+    if (resource?.data) chart.append(el('strong','',a.pointId))
+    window.alarmCapture.draw(chart,right,a,resource,view.loading,plot)
+    left.append(chart)
+  }
+
   function bounds(a,hours) {
     const half = hours*hour/2
     const now = frame().timestamp && feed.at ? frame().timestamp+Math.max(0,Date.now()-feed.at) : Date.now()
@@ -432,7 +500,9 @@ window.duty = (() => {
       }))
     }
     const {from,to,now,oldest} = bounds(a,v.hours)
-    if (canHistory() && to>oldest && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(a.pointId) && a.pointId.length<=64) {
+    if (v.capture && window.alarmCapture.allowed(a)) {
+      tasks.push(readCapture(v,a))
+    } else if (canHistory() && to>oldest && /^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(a.pointId) && a.pointId.length<=64) {
       // The server rejects future end times and full queries older than 7 days.
       // At either boundary fetch the overlapping window and clip samples below.
       const end = from<oldest+30000 ? Math.floor(oldest+v.hours*hour+30000) : to
@@ -455,14 +525,19 @@ window.duty = (() => {
     const detail = resources.get('处置记录')?.data
     const order = resources.get('工单')?.data
     const history = resources.get('历史')?.data
-    const {from,to,now,oldest} = bounds(a,hours)
-    left.append(el('h3','',a.message),el('small','',join(a.device,alarmNumber(a.id),date(a.start,true))))
+    const capture = window.alarmCapture.allowed(a)
+    const showCapture = view.capture && capture
+    const {from,to,now,oldest} = showCapture ? window.alarmCapture.bounds(a) : bounds(a,hours)
+    const stamp = showCapture ? window.alarmCapture.stamp : time=>date(time,true)
+    left.append(el('h3','',a.message),el('small','',join(a.device,alarmNumber(a.id),stamp(a.start))))
     const actions = el('div','duty-actions')
     actions.append(button('','告警详情',()=>sheet('alarm',a.id)))
     if (a.device) actions.append(button('','设备履历',()=>open('journal',a.device)))
     left.append(actions)
-    tabs(left,[[1,'前后 30 分钟'],[6,'前后 3 小时']],hours,next=>{
-      view = {...view,hours:next,loading:false,resources:new Map(),cursor:null}
+    const windows = [[1,'前后 30 分钟'],[6,'前后 3 小时']]
+    if (capture) windows.push(['capture','现场留档'])
+    tabs(left,windows,showCapture?'capture':hours,next=>{
+      view = {...view,hours:next==='capture'?hours:next,capture:next==='capture',loading:false,resources:new Map(),cursor:null}
       load(false)
     })
     const point = pointById(a.pointId)
@@ -470,6 +545,7 @@ window.duty = (() => {
     if (a.pointId) chart.append(el('strong','',join(point?.name,a.pointId)))
     if (!a.pointId) chart.append(el('small','','站点告警无关联测点'))
     else if (!canHistory()) chart.append(el('small','','无历史查看权限'))
+    else if (showCapture) window.alarmCapture.draw(chart,right,a,resources.get('现场留档'),view.loading,plot)
     else if (to<=oldest) chart.append(el('small','','已超出 7 天历史范围'))
     else if (history) {
       plot(chart,history,from,to)
@@ -496,19 +572,19 @@ window.duty = (() => {
     }
     timeline.sort((a,b)=>a.time-b.time)
     right.append(el('h3','','处置时序'))
-    list(right,timeline,r=>line(r.title,join(date(r.time,true),r.meta),null,r.action))
+    list(right,timeline,r=>line(r.title,join(stamp(r.time),r.meta),null,r.action))
     const relatedOrder = detail?.workOrderId || a.workOrderId
     if (relatedOrder && window.workOrders.canRead() && !order?.records.length) {
       right.append(button('plain','关联工单 · '+relatedOrder,()=>sheet('order',relatedOrder)))
     }
     right.append(el('h3','','关联告警 · '+associated.length))
-    list(right,associated,r=>line(r.message,join(date(r.start,true),r.pointId),states[stateOf(r)],
+    list(right,associated,r=>line(r.message,join(stamp(r.start),r.pointId),states[stateOf(r)],
       ()=>open('replay',r.id),'level'+r.level),'该时段同设备、同测点无其他告警')
   }
 
   // Use the original sample times for both the trace and the cursor. A missing
   // bucket breaks the line. No client interpolation or replay-generated value.
-  function plot(chart,data,from,to) {
+  function plot(chart,data,from,to,capture) {
     const times = new Map()
     for (const s of data.samples) {
       if (Number.isSafeInteger(s?.time) && s.time>=from && s.time<=to) times.set(s.time,s)
@@ -528,7 +604,7 @@ window.duty = (() => {
     const step = data.stepMs>0?data.stepMs:view.hours===1?10000:60000
     const x = time=>(time-from)*600/(to-from)
     const y = value=>max===min?80:148-(value-min)*136/(max-min)
-    const center = (from+to)/2
+    const center = capture ? data.triggerAt : (from+to)/2
     const unit = data.unit || pointById(data.point)?.unit || ''
     const graph = document.createElementNS('http://www.w3.org/2000/svg','svg')
     graph.setAttribute('viewBox','0 0 600 160')
@@ -541,24 +617,29 @@ window.duty = (() => {
       return p
     }
     path('duty-grid','M0 12H600M0 80H600M0 148H600')
-    path('duty-event','M300 0V160')
+    path('duty-event','M'+x(center)+' 0V160')
+    if (capture) path('capture-breaks',samples.filter(s=>s.breakBefore).map(s=>'M'+x(s.time)+' 144v16').join(''))
     let d = '', last = null
     for (const s of rows) {
       if (!valid(s)) { last=null; continue }
-      const gap = !last || s.gapBefore || s.time-last.time>step*2
+      const gap = !last || (capture ? s.breakBefore : s.gapBefore || s.time-last.time>step*2)
       d += (gap?'M':'L')+x(s.time).toFixed(2)+' '+y(s.value).toFixed(2)+(gap?'h.01':'')
       last = s
     }
     path('duty-trace',d)
     const cursor = path('duty-cursor','')
     const axis = el('div','duty-pair duty-axis')
-    axis.append(el('small','',date(from)),el('small','warn','事发 '+date(center)),el('small','',date(to)))
+    if (capture) {
+      axis.append(el('small','','前 2 分钟'),el('small','warn','触发'),el('small','','后 5 分钟'))
+      axis.classList.add('capture-axis')
+    } else axis.append(el('small','',date(from)),el('small','warn','事发 '+date(center)),el('small','',date(to)))
     const controls = el('div','duty-pair')
     const value = el('div','duty-reading')
     const prev = control('back','上一个读数',()=>select(index-1))
     const next = control('next','下一个读数',()=>select(index+1))
     controls.append(prev,value,next)
-    chart.append(el('small','',join('最低 '+min,'最高 '+max+' '+unit)),graph,axis,controls)
+    if (!capture) chart.append(el('small','',join('最低 '+min,'最高 '+max+' '+unit)))
+    chart.append(graph,axis,controls)
     graph.setAttribute('tabindex','0')
     graph.setAttribute('role','slider')
     graph.setAttribute('aria-label','回放读数')
@@ -571,11 +652,12 @@ window.duty = (() => {
       view.cursor = s.time
       prev.disabled = !index
       next.disabled = index===samples.length-1
-      const stamp = join(date(s.time,true),s.backfilled && '补传')
+      const stamp = capture ? window.alarmCapture.stamp(s.time) : join(date(s.time,true),s.backfilled && '补传')
       value.replaceChildren(el('strong','',s.value+' '+unit),el('small','',stamp))
       graph.setAttribute('aria-valuenow',index+1)
       graph.setAttribute('aria-valuetext',join(stamp,s.value+' '+unit))
       cursor.setAttribute('d','M'+x(s.time)+' 0V160M'+(x(s.time)-6)+' '+y(s.value)+'h12')
+      if (capture) capture(index)
     }
     function nearest(time) {
       let i = 0
@@ -594,6 +676,7 @@ window.duty = (() => {
       select({ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:samples.length-1}[e.key])
     }
     nearest(view.cursor || center)
+    return select
   }
   return {open,back,reset,sync}
 })()

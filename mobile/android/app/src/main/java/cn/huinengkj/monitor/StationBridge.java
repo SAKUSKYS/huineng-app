@@ -237,7 +237,7 @@ public final class StationBridge {
         boolean simulation;
         boolean manageAlarms;
         boolean viewOrders, manageOrders, viewAlarms;
-        boolean viewInspections, manageInspections, viewEnergy, viewCollection, viewMonitor;
+        boolean viewInspections, manageInspections, viewEnergy, viewCollection, viewMonitor, viewAnalysis;
         final Set<String> modelClips = new HashSet<>();
         volatile InspectionAccess inspections = new InspectionAccess();
         final Set<String> orderDevices = new HashSet<>();
@@ -246,6 +246,9 @@ public final class StationBridge {
         boolean viewDevices, controlDevices;
         long pendingId = -1;
         final Set<String> alarmIds = new HashSet<>();
+        final Set<String> pointAlarmIds = new HashSet<>();
+        final Set<String> archivedAlarmIds = new HashSet<>();
+        long directoryRequest = -1;
 
         Session(String origin) {
             this(origin, null, null, Long.MAX_VALUE);
@@ -554,6 +557,16 @@ public final class StationBridge {
                 reply(id, 403, error("请刷新告警列表。"));
                 return;
             }
+            if (path.startsWith(CAPTURE) || path.startsWith(CAPTURES)) {
+                if (!req.isNull("body")) throw new IllegalArgumentException();
+                String alarm = path.startsWith(CAPTURE) ? path.substring(CAPTURE.length()) : null;
+                if (!signedIn || !previous.viewAnalysis || !previous.viewAlarms || (alarm != null
+                        && !previous.pointAlarmIds.contains(alarm) && !previous.archivedAlarmIds.contains(alarm))) {
+                    reply(id, 403, error("请核对告警与分析权限，刷新本站告警列表。"));
+                    return;
+                }
+                if (alarm == null) previous.directoryRequest = id;
+            }
             byte[] payload;
             if (DEVICES.equals(path)) {
                 if (!devicePost && !req.isNull("body")) throw new IllegalArgumentException();
@@ -851,6 +864,8 @@ public final class StationBridge {
             // An empty or HTML error page must never turn a denial into an offline response.
             if (status == 401) {
                 data = error(LOGIN.equals(path) ? "登录名或密码不正确。" : "会话已失效，请重新登录。");
+            } else if ((path.startsWith(CAPTURE) || path.startsWith(CAPTURES)) && status == 404) {
+                data = error("本站未提供现场留档。");
             } else if (DEVICES.equals(path) && status != 200) {
                 data = error("无法管理登录会话。");
             } else if (status == 403 && !switchRoute(path)) {
@@ -910,7 +925,7 @@ public final class StationBridge {
                         next.otherSessions.clear();
                         next.favoritesKey = favoritesKey(next.origin, data);
                         next.manageAlarms = next.manageOrders = next.manageInspections = false;
-                        next.viewOrders = next.viewAlarms = next.viewInspections = next.viewEnergy =
+                        next.viewOrders = next.viewAlarms = next.viewInspections = next.viewEnergy = next.viewAnalysis =
                                 "demo".equals(data.optString("mode"));
                         next.inspections = new InspectionAccess();
                         next.orderDevices.clear();
@@ -919,6 +934,9 @@ public final class StationBridge {
                         next.viewMonitor = false;
                         next.simulation = next.model = next.viewDevices = next.controlDevices = false;
                         next.alarmIds.clear();
+                        next.pointAlarmIds.clear();
+                        next.archivedAlarmIds.clear();
+                        next.directoryRequest = -1;
                         JSONObject user = data.optJSONObject("user");
                         next.localAccount = next.cookie != null && next.favoritesKey != null && user != null
                                 && !user.optBoolean("sso");
@@ -929,6 +947,7 @@ public final class StationBridge {
                             for (int i = 0; i < permissions.length(); i++) {
                                 String permission = permissions.optString(i);
                                 if ("monitor.view".equals(permission)) next.viewMonitor = here;
+                                if ("analysis.view".equals(permission)) next.viewAnalysis = here;
                                 if ("workorders.view".equals(permission)) next.viewOrders = here;
                                 if ("inspections.view".equals(permission)) next.viewInspections = here;
                                 if ("analysis.view".equals(permission) || "monitor.view".equals(permission)
@@ -947,6 +966,18 @@ public final class StationBridge {
                             if (next.favoritesKey == null) stopAlerts();
                             else watch.session(next.favoritesKey, user, next.viewAlarms, next.viewOrders,
                                     next.viewInspections, next.expires);
+                        }
+                    } else if (path.startsWith(CAPTURES) && id == next.directoryRequest) {
+                        // Only the current directory page is eligible for archive reads.
+                        // Archive ids never enter alarmIds, which also permits operations.
+                        next.archivedAlarmIds.clear();
+                        JSONArray items = data.optJSONArray("items");
+                        if (status == 200 && items != null && items.length() <= 30) {
+                            for (int i = 0; i < items.length(); i++) {
+                                JSONObject item = items.optJSONObject(i);
+                                if (item != null && item.opt("pointId") instanceof String && !item.optString("pointId").isEmpty())
+                                    next.archivedAlarmIds.add(item.optString("id"));
+                            }
                         }
                     } else if (path.startsWith(CAMERAS) || path.startsWith(VISION)) {
                         rememberClips(next, data, status);
@@ -993,11 +1024,15 @@ public final class StationBridge {
                         }
                     } else if (ALARMS.equals(path)) {
                         next.alarmIds.clear();
+                        next.pointAlarmIds.clear();
                         JSONArray alarms = data.optJSONArray("events");
                         if (status == 200 && next.favoritesKey != null && alarms != null) {
                             for (int i = 0; i < alarms.length(); i++) {
                                 JSONObject alarm = alarms.optJSONObject(i);
-                                if (alarm != null) next.alarmIds.add(alarm.optString("id"));
+                                if (alarm == null) continue;
+                                next.alarmIds.add(alarm.optString("id"));
+                                if (alarm.opt("pointId") instanceof String && !alarm.optString("pointId").isEmpty())
+                                    next.pointAlarmIds.add(alarm.optString("id"));
                             }
                         }
                     }

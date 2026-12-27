@@ -44,6 +44,7 @@
 .duty-compare details[open] summary::after { content:"−" }
 .duty-compare details .duty-note { margin:0 0 8px; color:var(--muted) }
 .duty-compare .duty-actions { margin-bottom:-8px; border-top:1px solid var(--rule) }
+.duty-chart { flex:none }
 .duty-chart>svg { display:block; width:100%; height:clamp(120px,22vh,232px); margin-top:8px; touch-action:pan-y }
 .duty-chart path { fill:none; vector-effect:non-scaling-stroke }
 .duty-grid { stroke:var(--rule); stroke-dasharray:4 4 }
@@ -54,6 +55,28 @@
 .duty-reading { text-align:center }
 .duty-reading strong { font-size:20px }
 .duty-chart>.duty-pair:not(.duty-axis) { margin:8px 0 }
+.capture-heading { font-size:13px; color:var(--ok) }
+.capture-metrics { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:2px; margin:10px 0 }
+.capture-metrics button { padding:6px 2px; background:var(--field); font-size:17px; color:var(--accent) }
+.capture-metrics button:first-child { color:var(--alarm) }
+.capture-metrics button[aria-pressed=true] { box-shadow:inset 0 -2px currentColor }
+.capture-metrics small,.capture-rows small { font-size:12px }
+.capture-axis { position:relative }
+.capture-axis .warn { position:absolute; left:28.57%; transform:translateX(-50%) }
+.capture-breaks { stroke:var(--alarm); stroke-width:2 }
+.capture-log>.duty-pair { min-height:44px }
+.capture-log>.duty-pair button { font-size:13px }
+.capture-log>.duty-pair svg { width:16px }
+.capture-rows button {
+  display:grid; grid-template-columns:auto minmax(0,1fr) minmax(0,38%); width:100%; gap:4px;
+  align-items:center; border-top:1px solid var(--rule); font-size:13px; text-align:left; padding:0 4px;
+}
+.capture-rows button[aria-pressed=true] { color:var(--accent); background:var(--field); box-shadow:inset 2px 0 var(--accent) }
+.capture-rows strong { text-align:right }
+.capture-rows small { text-align:center }
+.capture-pages button { padding-inline:4px; font-size:13px; color:var(--accent) }
+.capture-source { border-top:1px solid var(--rule); padding-top:10px }
+#duty[data-kind=archive] .duty-tag { max-width:35% }
 @media (max-width:360px) {
   .duty-tabs button,.duty-tag { font-size:12px }
   .duty-axis small { font-size:11px }
@@ -61,7 +84,7 @@
 }
 @media (min-width:760px) {
   .duty-body { display:grid; grid-template-columns:minmax(304px,36%) minmax(0,1fr); gap:24px; align-items:start }
-  #duty[data-kind=replay] .duty-body { grid-template-columns:minmax(360px,54%) minmax(0,1fr) }
+  #duty[data-kind=replay] .duty-body,#duty[data-kind=record] .duty-body { grid-template-columns:minmax(360px,54%) minmax(0,1fr) }
   .duty-right { margin-top:0 }
   .duty-left,.duty-right { gap:16px }
   .duty-left { position:sticky; top:0; max-height:100%; overflow:auto }
@@ -72,6 +95,7 @@
   .duty-tabs button { font-size:14px }
   .duty-tabs strong { font-size:26px }
   .duty-chart>svg { height:clamp(144px,28vh,288px) }
+  .capture-chart>svg { height:clamp(120px,19vh,224px) }
 }
 
 .duty-live { padding-block:16px }

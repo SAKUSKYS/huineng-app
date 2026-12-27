@@ -175,7 +175,8 @@ public final class StationHistoryTest {
                 if ("demo".equals(name)) response = "{\"mode\":\"demo\"}";
                 else {
                     String permissions = "hidden".equals(name) ? "[]" : "viewer".equals(name)
-                            ? "[\"workorders.view\",\"inspections.view\",\"monitor.view\"]"
+                            ? "[\"workorders.view\",\"inspections.view\",\"monitor.view\",\"alarms.view\"]"
+                            : "outside".equals(name) || "analyst".equals(name) ? "[\"analysis.view\",\"alarms.view\"]"
                             : "no-inspections".equals(name) ? "[\"workorders.view\",\"workorders.manage\",\"inspections.manage\"]"
                             : "[\"workorders.view\",\"workorders.manage\",\"inspections.view\",\"inspections.manage\",\"analysis.view\"]";
                     String scope = "outside".equals(name) ? "[]" : "[\"@current-station\"]";
@@ -187,8 +188,15 @@ public final class StationHistoryTest {
                             "k".repeat(43) + "; Path=/api; Max-Age=" + ("short".equals(name) ? 1 : 60) + "; HttpOnly");
                 }
             } else if (path.equals("/api/telemetry")) response = "{\"source\":\"simulation\",\"points\":[]}";
-            else if (path.equals(StationPolicy.ALARMS)) response = "{\"events\":[{\"id\":\"simulation-1\"}]}";
-            else if (StationPolicy.PLANS.equals(path) && "GET".equals(exchange.getRequestMethod())) {
+            else if (path.equals(StationPolicy.ALARMS)) response = "{\"events\":[{\"id\":\"simulation-1\","
+                    + "\"pointId\":\"in1.ia\"},{\"id\":\"simulation-2\",\"pointId\":null}]}";
+            else if (path.equals("/api/alarm-captures")) {
+                response = "{\"items\":[{\"id\":\"simulation-3\",\"pointId\":\"in1.ia\"}]}";
+            } else if (path.equals("/api/alarm-capture")) {
+                check("GET".equals(exchange.getRequestMethod()) && exchange.getRequestHeaders().getFirst("X-Role") == null
+                        && exchange.getRequestURI().getQuery().matches("id=simulation-[13]"), "unexpected capture request");
+                response = "{\"alarmId\":\"" + exchange.getRequestURI().getQuery().substring(3) + "\"}";
+            } else if (StationPolicy.PLANS.equals(path) && "GET".equals(exchange.getRequestMethod())) {
                 response = "{\"plans\":[{\"id\":\"IP-000001\",\"revision\":1}],\"devices\":[\"一号柜\"]}";
             } else if (StationPolicy.RECORDS.equals(path)) {
                 response = "{\"records\":[{\"id\":\"IR-000001\",\"result\":\"abnormal\"}],\"devices\":[\"一号柜\"]}";
@@ -245,11 +253,20 @@ public final class StationHistoryTest {
             send(port, 243, StationPolicy.PLANS); expect(243, 403);
             send(port, 244, StationPolicy.ENERGY + "24"); expect(244, 403);
             String stats = StationPolicy.STATISTICS + "in1.p&days=1&hour=0";
+            String capture = StationPolicy.CAPTURE + "simulation-1";
+            send(port, 521, capture); expect(521, 403);
             send(port, 380, StationPolicy.EDGE_COLLECTION); expect(380, 403);
             send(port, 270, StationPolicy.QUALITY); expect(270, 403);
             send(port, 271, stats); expect(271, 403);
             send(port, 230, orders); expect(230, 403);
             send(port, 231, StationPolicy.SESSION); expect(231, 200);
+            send(port, 522, capture); expect(522, 403);
+            send(port, 523, StationPolicy.ALARMS); expect(523, 200);
+            send(port, 524, capture); expect(524, 200);
+            send(port, 525, StationPolicy.CAPTURE + "simulation-2"); expect(525, 403);
+            send(port, 530, StationPolicy.CAPTURES + "30"); expect(530, 200);
+            send(port, 531, StationPolicy.CAPTURE + "simulation-3"); expect(531, 200);
+            send(port, 532, StationPolicy.ACK, new JSONObject().put("id", "simulation-3")); expect(532, 403);
             send(port, 232, orders); expect(232, 200);
             send(port, 233, notes, note); expect(233, 403);
             send(port, 245, StationPolicy.PLANS); expect(245, 200);
@@ -287,6 +304,9 @@ public final class StationHistoryTest {
             for (String name : new String[]{"viewer", "outside", "hidden", "sso", "no-alarms", "no-inspections"}) {
                 role.set(name);
                 openStation(port);
+                send(port, 526, StationPolicy.ALARMS); expect(526, 200);
+                send(port, 527, capture); expect(527, 403);
+                send(port, 533, StationPolicy.CAPTURES + "7"); expect(533, 403);
                 if ("sso".equals(name)) { send(port, 268, StationPolicy.DEVICES); expect(268, 403); }
                 boolean read = !"outside".equals(name) && !"hidden".equals(name);
                 send(port, 239, orders); expect(239, read ? 200 : 403);
@@ -313,6 +333,11 @@ public final class StationHistoryTest {
                     send(port, 242, notes, note); expect(242, 403);
                 }
             }
+            role.set("analyst");
+            openStation(port);
+            send(port, 528, StationPolicy.ALARMS); expect(528, 200);
+            send(port, 529, capture); expect(529, 200);
+            send(port, 534, StationPolicy.CAPTURE + "simulation-3"); expect(534, 403);
             role.set("admin");
             openStation(port);
             send(port, 385, StationPolicy.EDGE_COLLECTION); expect(385, 200);

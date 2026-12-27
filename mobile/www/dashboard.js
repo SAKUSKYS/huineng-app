@@ -468,6 +468,7 @@ function detailAlarm(panel,a) {
     ['确认时间',date(a.acknowledgedAt,true)],['关联测点',a.pointId],['告警编号',alarmNumber(a.id)],
   ]))
   if (sitePermission('alarms.view')) panel.append(relation('alarmReplay','事发回放',()=>window.duty.open('replay',a.id)))
+  if (window.alarmCapture.allowed(a)) panel.append(relation('alarmCapture','现场留档',()=>window.duty.open('replay',a.id,null,true)))
   const point = a.pointId && pointById(a.pointId)
   const device = point && point.device || a.device
   if (point) panel.append(relation('relatedPoint','查看测点 · '+point.name,() => openSheet('point',point.id)))

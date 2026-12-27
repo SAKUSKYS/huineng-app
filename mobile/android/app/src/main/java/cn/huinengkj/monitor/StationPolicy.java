@@ -23,6 +23,11 @@ final class StationPolicy {
     static final String ACK = ALARMS + "/acknowledge";
     static final String NOTE = ALARMS + "/notes";
     static final String DETAIL = "/api/alarm?id=";
+    static final String CAPTURE = "/api/alarm-capture?id=";
+    static final String CAPTURES = "/api/alarm-captures?days=";
+    private static final Pattern CAPTURE_ID = Pattern.compile("simulation-[1-9][0-9]{0,14}");
+    private static final Pattern CAPTURE_LIST = Pattern.compile(Pattern.quote(CAPTURES) +
+            "(?:1|7|30)(?:&before=" + CAPTURE_ID.pattern() + ")?");
     static final Pattern ALARM_ID = Pattern.compile("simulation-[0-9]{1,15}");
 
     static boolean alarmWrite(String path) {
@@ -107,6 +112,8 @@ final class StationPolicy {
             if (path.startsWith(RECORD_DETAIL)) return RECORD_ID.matcher(path.substring(RECORD_DETAIL.length())).matches();
             if (path.startsWith(ORDER_DETAIL)) return ORDER_ID.matcher(path.substring(ORDER_DETAIL.length())).matches();
             if (path.startsWith(DETAIL)) return ALARM_ID.matcher(path.substring(DETAIL.length())).matches();
+            if (path.startsWith(CAPTURE)) return CAPTURE_ID.matcher(path.substring(CAPTURE.length())).matches();
+            if (path.startsWith(CAPTURES)) return CAPTURE_LIST.matcher(path).matches();
             if (EDGE_COLLECTION.equals(path) || observationRoute(path)) return true;
             if (path.startsWith(QUALITY)) return QUALITY_QUERY.matcher(path).matches();
             if (path.startsWith(STATISTICS)) {

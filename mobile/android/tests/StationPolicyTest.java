@@ -95,11 +95,20 @@ public final class StationPolicyTest {
             expect(true, "POST", write);
             expect(false, "POST", write + "/");
         }
-        expect(true, "GET", "/api/alarm?id=simulation-42");
-        expect(false, "POST", "/api/alarm?id=simulation-42");
-        for (String suffix : new String[]{"", "-1", "1&", "../", "1234567891234567"}) {
-            expect(false, "GET", "/api/alarm?id=simulation-" + suffix);
+        for (String endpoint : new String[]{"/api/alarm?id=", "/api/alarm-capture?id="}) {
+            expect(true, "GET", endpoint + "simulation-42");
+            expect(false, "POST", endpoint + "simulation-42");
+            for (String suffix : new String[]{"", "-1", "1&", "1&id=simulation-2", "../", "1234567891234567"}) {
+                expect(false, "GET", endpoint + "simulation-" + suffix);
+            }
         }
+        for (String query : new String[]{"1", "7", "30", "30&before=simulation-2"}) {
+            expect(true, "GET", StationPolicy.CAPTURES + query);
+            expect(false, "POST", StationPolicy.CAPTURES + query);
+        }
+        for (String query : new String[]{"", "90", "7&days=1", "30&before=simulation-0", "1&limit=40"})
+            expect(false, "GET", StationPolicy.CAPTURES + query);
+        expect(false, "GET", StationPolicy.CAPTURE + "simulation-01");
         expect(true, "GET", StationPolicy.ORDERS);
         for (String path : new String[]{StationPolicy.ORDERS, StationPolicy.ASSIGNMENT,
                 StationPolicy.STATUS, StationPolicy.ORDER_NOTE}) {

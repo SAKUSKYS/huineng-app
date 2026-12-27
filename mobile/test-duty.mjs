@@ -12,11 +12,16 @@ const hour = 3600000
 const now = Date.now()
 const start = now-5*hour
 const point = 'in1.u'
-const permissions = ['alarms.view','monitor.view','workorders.view','inspections.view']
+const permissions = ['alarms.view','monitor.view','analysis.view','workorders.view','inspections.view']
 const fixture = JSON.parse(await readFile(new URL('example.json',web),'utf8'))
 const actor = 'inspector'
 const alarm = {id:'simulation-11',device,pointId:point,level:3,message:'母线电压越限',start,end:null,
   acknowledgedAt:start+60000,workOrderId:'WO-000001'}
+const capture = {alarmId:alarm.id,point,unit:'V',source:'ingest',gatewayId:'meter-01',triggerAt:start,
+  start:start-120000,end:start+300000,generatedAt:now,lastReceivedAt:now-1000,stale:false,
+  state:'closed',pointTableVersion:7,truncated:false,
+  samples:Array.from({length:211},(_,i)=>({time:start+(i-60)*2000,
+    value:i===60?442:i===63?451:i===88?0:395+Math.round(Math.sin(i/4)*9),breakBefore:i===100}))}
 const events = [alarm,
   {...alarm,id:'simulation-2',message:'同柜过流',pointId:'in1.i',level:2,start:start-100000,end:start+50000,workOrderId:null},
   {...alarm,id:'simulation-3',message:'时间窗外告警',level:2,start:start-2*hour,end:start-hour,workOrderId:null},
@@ -48,6 +53,11 @@ async function run(browser,width,height,scope) {
     isMobile:true,hasTouch:true,reducedMotion:'reduce',serviceWorkers:'block'})
   page.setDefaultTimeout(5000)
   let offline = false, historyStatus = 200, denyOrders = false
+  let captureReply = [200,capture]
+  const archived = {...alarm,id:'simulation-8',start:start-9*24*hour,unit:'V',value:442,gatewayId:'meter-01'}
+  const oldRecord = {...capture,alarmId:archived.id,triggerAt:archived.start,start:archived.start-120000,
+    end:archived.start+300000,samples:[{time:archived.start,value:442,breakBefore:false}]}
+  let archiveStatus = 200
   const calls = [], errors = []
   page.on('pageerror',e=>errors.push(e.message))
   await page.route('**/*',route=>{
@@ -67,6 +77,15 @@ async function run(browser,width,height,scope) {
     if (offline) return [0,{error:'连接中断'}]
     if (path==='/api/telemetry') return [200,{...fixture.telemetry,timestamp:Date.now()}]
     if (path==='/api/alarms') return [200,{events}]
+    if (path==='/api/alarm-capture?id='+alarm.id) return captureReply
+    if (path==='/api/alarm-capture?id='+archived.id) return [archiveStatus,oldRecord]
+    if (path.startsWith('/api/alarm-captures?days=')) {
+      const query = new URL(path,origin).searchParams
+      const days = +query.get('days')
+      const item = {...archived,id:alarm.id,start}
+      if (days===30 && query.get('before')===alarm.id) return [200,{days,items:[archived],generatedAt:now,nextBefore:null}]
+      return [200,{days,items:[item],generatedAt:now,nextBefore:days===30?alarm.id:null}]
+    }
     if (path==='/api/workorders') return denyOrders?[403,{}]:[200,{orders,devices:[device]}]
     if (path==='/api/inspections') return [200,{plans,devices:[device]}]
     if (path==='/api/inspection-records') return [200,{records,devices:[device]}]
@@ -118,11 +137,16 @@ async function run(browser,width,height,scope) {
     calls.length = 0
     await tap('#dutyHome')
     await wait()
-    if (scope.length===1) {
+    if (!scope.includes('analysis.view')) {
       assert.equal(await $('#duty [data-key]').count(),1)
+      assert.doesNotMatch(await text('#duty'),/现场留档/)
       await open('replay',alarm.id)
-      assert.match(await text('#duty'),/无历史查看权限/)
-      assert.equal(calls.some(p=>/^\/api\/(history|workorders|inspection)/.test(p)),false)
+      assert.equal(await $('#duty [data-key="capture"]').count(),0)
+      assert.equal(calls.some(p=>p.startsWith('/api/alarm-capture')),false)
+      if (scope.length===1) {
+        assert.match(await text('#duty'),/无历史查看权限/)
+        assert.equal(calls.some(p=>/^\/api\/(history|workorders|inspection)/.test(p)),false)
+      }
       return
     }
     assert.deepEqual(await $('.duty-tabs strong').allTextContents(),['2','2','1','1'])
@@ -143,6 +167,52 @@ async function run(browser,width,height,scope) {
     assert.match(await text('.duty-right'),/确认已读[\s\S]*现场复核[\s\S]*创建工单[\s\S]*同柜过流/)
     assert.doesNotMatch(await text('#duty'),/时间窗外告警|其他设备告警|9999/)
     await layout('replay')
+    assert.equal(calls.some(p=>p.startsWith('/api/alarm-capture')),false)
+    await tap('#duty [data-key="capture"]')
+    await wait()
+    assert.equal(calls.filter(p=>p.startsWith('/api/alarm-capture')).length,1)
+    assert.equal(await $('.duty-trace').evaluate(el=>el.getAttribute('d').split('M').length-1),2)
+    assert.match(await text('.duty-reading'),/442 V/)
+    assert.match(await text('.duty-chart'),/211 条原始读数[\s\S]*已结束[\s\S]*meter-01[\s\S]*点表 v7[\s\S]*最近收帧/)
+    assert.equal(await $('.capture-rows button').count(),5)
+    for (const section of ['.duty-chart','.capture-log']) {
+      assert(await $(section).evaluate(el=>el.scrollHeight<=el.clientHeight+1),section+' clipped on '+width)
+    }
+    await layout('现场留档')
+    await $('.capture-metrics button').nth(1).tap()
+    assert.match(await text('.duty-reading'),/451 V/)
+    await $('.capture-metrics button').nth(2).tap()
+    assert.match(await text('.duty-reading'),/^0 V/)
+    await tap('[aria-label="定位下一处间断"]')
+    assert.match(await text('.capture-rows [aria-pressed=true]'),/间断/)
+    await tap('.capture-pages button:last-child')
+    assert.match(await text('.capture-pages'),/106–110/)
+    await $('.capture-rows button').nth(3).tap()
+    assert.equal(await $('.duty-chart svg[role=slider]').getAttribute('aria-valuenow'),'109')
+    const reload = async ()=>{ await tap('#duty header button:last-child'); await wait() }
+    offline = true
+    await reload()
+    assert.match(await text('.duty-chart'),/缓存 · 已失效[\s\S]*meter-01[\s\S]*最近收帧/)
+    offline = false
+    captureReply = [403,{}]
+    await reload()
+    assert.equal(await $('.capture-rows').count(),0)
+    assert.match(await text('.duty-chart'),/无查看权限/)
+    captureReply = [200,{...capture,point:'in1.i'}]
+    await reload()
+    assert.match(await text('.duty-chart'),/数据格式异常/)
+    assert.equal(await $('.capture-rows').count(),0)
+    captureReply = [404,{}]
+    await reload()
+    assert.match(await text('.duty-chart'),/本站未提供现场留档/)
+    captureReply = [200,{...capture,state:'unavailable',samples:[]}]
+    await reload()
+    assert.match(await text('.duty-chart'),/暂无留档/)
+    captureReply = [200,{...capture,state:'recording',samples:capture.samples.slice(0,61),
+      stale:true,truncated:true,generatedAt:start+2000,lastReceivedAt:start+1000}]
+    await reload()
+    assert.match(await text('.duty-chart'),/采集中[\s\S]*已失效[\s\S]*已截断/)
+    await layout('采集中')
     await tap('#duty [data-key="6"]')
     await wait()
     assert(calls.includes('/api/history?point='+point+'&hours=6&end='+(start+3*hour)))
@@ -161,6 +231,30 @@ async function run(browser,width,height,scope) {
     historyStatus = 200
     await back()
     assert.equal(await $('#duty').getAttribute('data-kind'),'queue')
+    await $('.duty-left').getByText('现场留档',{exact:true}).tap()
+    await wait()
+    await layout('目录')
+    await tap('[data-key="1"]')
+    await wait()
+    assert(calls.includes('/api/alarm-captures?days=1'))
+    await tap('[data-key="30"]')
+    await wait()
+    await tap('.capture-pages button:last-child')
+    await wait()
+    assert(calls.includes('/api/alarm-captures?days=30&before='+alarm.id))
+    assert.match(await text('.capture-pages'),/第 2 页/)
+    await tap('#duty .duty-list .row')
+    await wait()
+    assert.equal(calls.includes('/api/alarm?id='+archived.id),false)
+    assert.match(await text('.duty-reading'),/442 V/)
+    assert.equal(await $('.capture-rows button').count(),1)
+    await layout('历史留档')
+    archiveStatus = 403
+    await reload()
+    assert.equal(await $('.capture-rows button').count(),0)
+    await back()
+    assert.equal(await $('.duty-list .row').count(),0)
+    await back()
     await back()
     await tap('nav [data-tab="devices"]')
     await tap('#deviceList [data-device="'+device+'"]')
@@ -192,6 +286,12 @@ async function run(browser,width,height,scope) {
     await back()
     await back()
     await tap('nav [data-tab="alarms"]')
+    await tap('#alarmList [data-alarm="simulation-11"]')
+    await tap('#alarmCapture')
+    await wait()
+    assert.match(await text('.duty-chart'),/61 条原始读数/)
+    await back()
+    await back()
     await tap('#alarmList [data-alarm="simulation-5"]')
     await tap('#alarmReplay')
     await wait()
@@ -204,6 +304,7 @@ async function run(browser,width,height,scope) {
     await back()
     await open('replay','simulation-7')
     assert.match(await text('#duty'),/无关联测点/)
+    assert.equal(await $('#duty [data-key="capture"]').count(),0)
     await back()
     denyOrders = true
     await open('queue')
@@ -223,7 +324,8 @@ try {
   await run(browser,320,568,permissions)
   await run(browser,1158,772,permissions)
   await run(browser,390,844,['alarms.view'])
-  console.log('Duty workspace passed: queue, replay windows, history gaps, device journal, inspection review and permissions')
+  await run(browser,390,844,['alarms.view','monitor.view'])
+  console.log('Duty workspace passed: queue, replay windows, capture, history gaps, device journal, inspection review and permissions')
 } finally {
   await browser.close()
 }
