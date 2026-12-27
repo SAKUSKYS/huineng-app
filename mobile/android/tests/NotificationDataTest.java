@@ -86,7 +86,7 @@ public final class NotificationDataTest {
         card.telemetry(data, now);
         check(card.load == 0 && card.received == now - 300 && card.loadUntil == now + 7500,
                 "zero is numeric, freshness follows gateway watchdog");
-        check("样站".equals(card.site) && "仿真网关".equals(card.source), "site and source");
+        check("样站".equals(card.site) && "网关上报".equals(card.source), "site and source");
         card.alarms(3, now);
         card.fail(WidgetSnapshot.TELEMETRY, false);
         check(card.loadUntil == 0 && card.load == 0 && card.received == now - 300 && card.alarms == 3,
@@ -118,6 +118,47 @@ public final class NotificationDataTest {
         card.fail(WidgetSnapshot.TELEMETRY, true);
         check(card.alarms == null && card.load == null && card.checked == 0 && card.received == 0
                 && !"样站".equals(card.site), "revocation clears the card");
+    }
+
+    private static void widgetHistory() throws JSONException {
+        WidgetSnapshot card = new WidgetSnapshot();
+        long now = 1_800_000_000_000L;
+        JSONObject site = new JSONObject().put("name", "样站").put("instanceId", "one");
+        JSONObject point = new JSONObject().put("id", "in1.p").put("unit", "kW").put("quality", "good")
+                .put("gatewayId", "left");
+        JSONObject data = new JSONObject().put("points", new JSONArray().put(point))
+                .put("source", "simulation").put("site", site);
+        for (int i = 0; i < 40; i++) {
+            now += 1000;
+            point.put("time", now).put("value", 40 - i);
+            card.telemetry(data, now);
+        }
+        card.telemetry(data, now);
+        WidgetSnapshot.Sample[] history = card.trend(now);
+        check(history.length == 30 && history[0].value == 30 && history[29].at == now,
+                "desktop trend is bounded and repeated frames do not add history");
+        point.put("value", 0);
+        card.telemetry(data, now);
+        check(card.trend(now)[29].value == 0, "same timestamp replaces value");
+        point.put("gatewayId", "right").put("time", ++now);
+        card.telemetry(data, now);
+        check(card.trend(now).length == 1, "gateway change clears history");
+        point.put("time", ++now);
+        card.telemetry(data.put("source", "ingest"), now);
+        check(card.trend(now).length == 1, "source change clears history");
+        site.put("instanceId", "two");
+        point.put("time", ++now);
+        card.telemetry(data, now);
+        check(card.trend(now).length == 1, "station ID isolates identical display names");
+        card.telemetry(data.put("energy", new JSONObject().put("loadKw", 19.4).put("timestamp", ++now)), now);
+        check(card.trend(now).length == 1, "do not connect different meters");
+        card.fail(WidgetSnapshot.TELEMETRY, false);
+        check(card.trend(now).length == 0 && card.load == 19.4, "disconnect hides chart but keeps previous load");
+        card.telemetry(data, now);
+        check(card.trend(now).length == 1 && card.trend(now + 60_000).length == 0, "history expires with load");
+        card.telemetry(data, now);
+        card.fail(WidgetSnapshot.TELEMETRY, true);
+        check(card.trend(now).length == 0 && card.load == null, "revocation clears history and load");
     }
 
     private static void activeAlarms() throws JSONException {
@@ -227,6 +268,7 @@ public final class NotificationDataTest {
         assignments();
         inspections();
         widget();
+        widgetHistory();
         activeAlarms();
         bridge("12.4.68", "android/12.4.68");
         bridge(null, null);

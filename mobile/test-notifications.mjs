@@ -104,6 +104,9 @@ async function exercise(width) {
     [1,true,true,true,true])
   await page.locator('#pinWidget').click()
   assert.match(await page.locator('#alertOptions').innerText(),/长按桌面/)
+  await page.evaluate(()=>{alertState.installed=true; window.onHuinengAlerts()})
+  assert.match(await page.locator('#alertOptions').innerText(),/拉高小组件可查看负荷趋势/)
+  assert.ok(await page.locator('#pinWidget').isHidden())
   assert.ok(await page.locator('#alertOptions').evaluate(el=>el.scrollWidth<=el.clientWidth))
   await page.evaluate(()=>{
     const original = window.fieldKit

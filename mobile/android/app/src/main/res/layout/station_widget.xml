@@ -48,4 +48,14 @@
                 android:text="等待数据" android:textSize="11sp" android:textColor="#B8CBDE" />
         </LinearLayout>
     </LinearLayout>
+    <LinearLayout android:id="@+id/widget_trend_panel" android:orientation="vertical"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:layout_marginTop="8dp" android:visibility="gone">
+        <TextView android:id="@+id/widget_trend_label" android:layout_width="match_parent"
+            android:layout_height="wrap_content" android:maxLines="1" android:ellipsize="end"
+            android:textColor="#B8CBDE" android:textSize="12sp" />
+        <ImageView android:id="@+id/widget_trend" android:layout_width="match_parent"
+            android:layout_height="46dp" android:layout_marginTop="4dp"
+            android:scaleType="fitXY" android:importantForAccessibility="no" />
+    </LinearLayout>
 </LinearLayout>

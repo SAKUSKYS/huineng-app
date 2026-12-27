@@ -336,16 +336,22 @@ public final class AlarmWatch implements StationBridge.AlertSink {
         batch.sort((left, right) -> left.level != right.level
                 ? Integer.compare(right.level, left.level) : Long.compare(right.start, left.start));
         int count = Math.min(batch.size(), INDIVIDUAL_LIMIT);
+        boolean submitted = false;
         for (int i = 0; i < count; i++) {
             AlarmDelta.Event alarm = batch.get(i);
-            reminders.record(1, post(CHANNEL, "ALARMS", LEVEL[alarm.level] + "告警", "点按查看站点告警记录", alarm.start));
+            boolean ok = notifyItem(CHANNEL, "ALARMS", LEVEL[alarm.level] + "告警", "点按查看站点告警记录", alarm.start, false);
+            submitted |= ok;
+            reminders.record(1, ok);
         }
         if (batch.size() > count) {
             int[] more = new int[4];
             for (int i = count; i < batch.size(); i++) more[batch.get(i).level]++;
-            reminders.record(batch.size() - count, post(CHANNEL, "ALARMS", "另有 " + (batch.size() - count) + " 条新告警",
-                    "紧急 " + more[3] + " · 严重 " + more[2] + " · 普通 " + more[1], lastCheck));
+            boolean ok = notifyItem(CHANNEL, "ALARMS", "另有 " + (batch.size() - count) + " 条新告警",
+                    "紧急 " + more[3] + " · 严重 " + more[2] + " · 普通 " + more[1], lastCheck, false);
+            submitted |= ok;
+            reminders.record(batch.size() - count, ok);
         }
+        if (submitted) group(CHANNEL, "ALARMS", lastCheck);
     }
 
     @JavascriptInterface public synchronized void preview() {
@@ -356,16 +362,30 @@ public final class AlarmWatch implements StationBridge.AlertSink {
         else if (plans && allowed(VISIT)) post(VISIT, "PLANS", "巡检通知预览", "点按打开巡检计划", now);
     }
 
-    private boolean post(String channel, String page, String title, String message, long time) {
+    private void post(String channel, String page, String title, String message, long time) {
+        if (notifyItem(channel, page, title, message, time, false)) group(channel, page, time);
+    }
+
+    private void group(String channel, String page, long time) {
+        // Use one silent, replaceable summary for the channel. No cached unread count
+        // survives the user dismissing an individual notification in the system tray.
+        String title = CHANNEL.equals(channel) ? "站点告警" : WORK.equals(channel) ? "工单指派" : "巡检到期";
+        notifyItem(channel, page, title, "点按查看全部记录", time, true);
+    }
+
+    private boolean notifyItem(String channel, String page, String title, String message, long time, boolean summary) {
+        if (!live()) return false;
         // The OS receives no credentials, record IDs, free text or arbitrary destination.
         Notification notification = new Notification.Builder(activity, channel)
                 .setSmallIcon(R.drawable.ic_alarm).setColor(0xff2378cd)
                 .setWhen(time).setShowWhen(true).setContentTitle(title).setContentText(message)
+                .setGroup("huineng." + channel).setGroupSummary(summary).setOnlyAlertOnce(summary)
+                .setGroupAlertBehavior(Notification.GROUP_ALERT_CHILDREN)
                 .setVisibility(Notification.VISIBILITY_PRIVATE).setCategory(Notification.CATEGORY_EVENT)
                 .setTimeoutAfter(Math.min(86_400_000, Math.max(1, expires - SystemClock.elapsedRealtime())))
                 .setContentIntent(StationWidget.open(activity, nonce, page)).setAutoCancel(true).build();
         try {
-            messages.notify(channel, ++sequence, notification);
+            messages.notify(channel, summary ? 0 : ++sequence, notification);
             return true;
         } catch (SecurityException revoked) {
             reconcile();

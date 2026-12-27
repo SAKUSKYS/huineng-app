@@ -159,7 +159,7 @@
     reflect(widget, true, s.widget, locked)
     pin.hidden = !s.widget || s.installed || pinUnsupported
     pinHint.textContent = !s.widget ? '开启后，桌面将显示本站名称、负荷和未恢复告警数。' :
-      s.installed ? '桌面显示最近快照，失效值仅供参考。' :
+      s.installed ? '拉高小组件可查看负荷趋势。失效值仅供参考。' :
       pinUnsupported ? '长按桌面，在小组件中添加「汇能 · 站点概览」。' : '允许显示当前账号的站点快照。'
   }
 
