@@ -22,12 +22,18 @@ window.patrolData=(()=>{
   function common(x) {
     return x && id(x.id) && text(x.name) && text(x.zone) && known(states,x.state) && stamp(x.time) && id(x.gatewayId)
   }
+  const digest=x=>typeof x==='string' && /^[a-f0-9]{64}$/.test(x)
+  function validDetector(d,total) {
+    return d && d.name==='YOLOX' && d.kind==='person' && Number.isInteger(d.minScore) &&
+      d.minScore>0 && d.minScore<=10000 && Number.isInteger(d.hitFrames) && d.hitFrames>=0 && d.hitFrames<=total
+  }
   function validCamera(c,model) {
     if (!common(c) || !Array.isArray(c.devices) || !c.devices.every(id) ||
       !Array.isArray(c.classes) || !c.classes.every(text) || !size(c)) return false
     return model ? c.source==='model' && !c.id.includes('.') && Number.isFinite(c.offset) &&
       Number.isInteger(c.frames) && c.frames>0 && c.frames<=6000 &&
-      Number.isFinite(c.fps) && c.fps>=1 && c.fps<=60 : c.source==='camera'
+      Number.isFinite(c.fps) && c.fps>=1 && c.fps<=60 &&
+      (c.detector==null || validDetector(c.detector,c.frames)) : c.source==='camera' && c.detector==null
   }
   function size(c) {
     return [c.width,c.height].every(n=>Number.isInteger(n) && n>0 && n<=8192)
@@ -46,9 +52,23 @@ window.patrolData=(()=>{
         Array.isArray(b) && b.length===6 && text(b[0]) && rect(b.slice(1,5),1) &&
         Number.isFinite(b[5]) && b[5]>=0 && b[5]<=1)
   }
+  function validRecognition(layer,c) {
+    const d=c.detector
+    if (!d) return layer==null // Previous gateways only supply projected geometry.
+    if (!layer || layer.name!==d.name || layer.kind!==d.kind || layer.minScore!==d.minScore ||
+        !digest(layer.clipSha256) || !digest(layer.sha256) || !Array.isArray(layer.frames) ||
+        layer.frames.length!==c.frames) return false
+    let hits=0
+    for (const frame of layer.frames) {
+      if (!Array.isArray(frame) || frame.length>48 || !frame.every(b=>Array.isArray(b) && b.length===5 &&
+          b.every(Number.isInteger) && rect(b.slice(0,4),10000) && b[4]>=d.minScore && b[4]<=10000)) return false
+      if (frame.length) hits++
+    }
+    return hits===d.hitFrames
+  }
   function validTrack(t,c) {
     return t && t.camera===c.id && t.width===c.width && t.height===c.height && t.fps===c.fps &&
-      t.frames===c.frames && t.tracks && typeof t.tracks==='object' && !Array.isArray(t.tracks) &&
+      t.frames===c.frames && validRecognition(t.recognition,c) && t.tracks && typeof t.tracks==='object' && !Array.isArray(t.tracks) &&
       Object.entries(t.tracks).every(([k,a])=>text(k) && Array.isArray(a) && (a.length===1 || a.length===t.frames) &&
         a.every(r=>r===null || rect(r,10000)))
   }
@@ -76,10 +96,16 @@ window.patrolData=(()=>{
     return d
   }
   const frameIndex=(c,time)=>Math.floor(((time+c.offset)%(c.frames*1000/c.fps))*c.fps/1000)
-  function boxes(data,index,threshold) {
+  function boxes(data,index,threshold,recognition=false) {
     if (data.frame) return data.frame.boxes.filter(b=>b[5]*100>=threshold)
       .map(([kind,x,y,w,h,score])=>({kind,x,y,w,h,score}))
     if (!data.track) return []
+    if (recognition) {
+      // A missed detection is not a request to use the projection as a fallback.
+      const layer=data.track.recognition
+      return (layer?.frames[index] || []).filter(b=>b[4]>=threshold*100)
+        .map(([x,y,w,h,score])=>({kind:layer.kind,x:x/10000,y:y/10000,w:w/10000,h:h/10000,score:score/10000}))
+    }
     const rows=[]
     for (const [kind,series] of Object.entries(data.track.tracks)) {
       const r=series[series.length===1?0:index]

@@ -2,7 +2,11 @@
 
 window.patrolPlayer=(()=>{
   const {label,clock,boxes,frameIndex}=window.patrolData
-  function create(host,camera,onItems) {
+  async function clipHash(blob) {
+    const hash=await crypto.subtle.digest('SHA-256',await blob.arrayBuffer())
+    return Array.from(new Uint8Array(hash),b=>b.toString(16).padStart(2,'0')).join('')
+  }
+  function create(host,camera,onItems,clipDigest) {
     const model=camera.source==='model'
     const root=el('div','pt-picture'), overlay=el('div','pt-boxes')
     const source=el('small','pt-source',model?'三维巡检':'现场采集')
@@ -18,7 +22,7 @@ window.patrolPlayer=(()=>{
     host.append(root)
     let active=true, config=null, file='', error='', ready=false
     let frame=-1, request=0, shown=null, pending=null, publishedAt=0
-    let signature='', lastItems=[], lastKey='', frameCallback=null
+    let signature='', lastKey='', frameCallback=null
     const fetcher=new AbortController()
     const text=(node,s)=>{ if(node.textContent!==s) node.textContent=s }
     function draw(items) {
@@ -45,16 +49,18 @@ window.patrolPlayer=(()=>{
         box.style.top=(y-h/2)*100+'%'
         box.style.width=w*100+'%'
         box.style.height=h*100+'%'
-        text(box.firstChild,label(kind)+(score===null?'':' '+Math.round(score*100)+'%'))
+        text(box.firstChild,label(kind)+(score===null?'':' '+(score*100).toFixed(1)+'%'))
       }
       while (overlay.childElementCount>items.length) overlay.lastElementChild.remove()
-      const key=JSON.stringify(items.map(x=>[x.kind,x.score]))
-      lastItems=items
+      // Position and confidence change on each frame. Keep the touch controls
+      // mounted while the same set of classes remains on screen.
+      const key=JSON.stringify([config.recognition,config.min,focus,items.map(x=>x.kind)])
       if (key!==lastKey) { lastKey=key; onItems(items) }
     }
     function display() {
       if (!active || !config) return
-      const {data,row,inspect,at,stale,min}=config
+      const {data,row,inspect,at,stale,min,recognition}=config
+      if (model) text(source,recognition?'三维巡检 · YOLOX':'三维巡检')
       const lost=stale && !at
       const missing=!model && !data?.frame
       const waiting=!!at && (model ? frame!==config.index : shown?.time!==at)
@@ -66,8 +72,8 @@ window.patrolPlayer=(()=>{
       const tip=error || (lost?'画面中断':missing?'暂无画面':!success?'载入画面…':'')
       text(message,tip)
       message.hidden=!tip
-      if (!inspect || !success || lost) { if (lastItems.length || !lastKey) draw([]); return }
-      draw(boxes(model?data:{frame:shown},frame,min))
+      if (!inspect || !success || lost) { draw([]); return }
+      draw(boxes(model?data:{frame:shown},frame,min,recognition))
     }
     function noteFrame(seconds,exact=false) {
       if (!active || !config || v.seeking) return
@@ -122,6 +128,13 @@ window.patrolPlayer=(()=>{
         const blob=await reply.blob()
         if (!active) return
         if (blob.type!=='video/mp4' || !blob.size || blob.size>2097152) throw new Error()
+        // The trajectory must describe this exact edit, even when a cached
+        // video with the same dimensions and duration is still present.
+        if (clipDigest && await clipHash(blob)!==clipDigest) {
+          if (active) { error='镜头与识别版本不符';display() }
+          return
+        }
+        if (!active) return
         file=URL.createObjectURL(blob)
         v.src=file
         v.load()
@@ -182,7 +195,7 @@ window.patrolPlayer=(()=>{
     } else v.alt=camera.name
     return {
       root,
-      kind:camera.source,
+      kind:camera.source,clipDigest,
       position:()=>model ? (frame<0?frameIndex(camera,camera.time):frame) : shown?.time,
       failed:()=>!!error,
       update(next) {

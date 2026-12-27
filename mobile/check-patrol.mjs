@@ -1,4 +1,45 @@
 import assert from 'node:assert/strict'
+import {createHash} from 'node:crypto'
+
+// Four original 160 x 90 solid colours at 4 fps. A real, seekable H.264
+// fixture keeps the standalone app tests independent of the station repo.
+const clip=Buffer.from(
+  'AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQAAAjBtZGF0AAAAQWWIhDoRigACM/HAAEA6OAAIA8nJycnJycnJyddddd'+
+  'dddddddddddddddddddddddddddddddddddddddddddddeAAAAmkGaIBCvCkUAAQWIoAAgsRQABBYigACCxFAAEFiKAAILEUAAQWIoAAgsRQAB'+
+  'BYigACCxFAAEFiKAAILEUAAQWIoAAgsRQABBYigACCxHAAEGWOAAIuGJ8T4nxPifE+J8T4nz+fz+fz+fz+fz+fz+fz+fz+fz+fz+fz+fz+fz+f'+
+  'z+fz+fz+fz+fz+fz+fz+fz+fz+fz+fz+fz+fwAAACjQZpAEK8KRQABBYigACCxFAAEFiKAAILEUAAQWIoAAgsRQABBYigACCxFAAEFiKAAILEU'+
+  'AAQWIoAAgsRQABBYigACCxFAAEFiKAAILEcAAQZY4AAi4YR6ReTWbxK4lcSuJXEriVxK4lc/n8/n8/n8/n8/n8/n8/n8/n8/n8/n8/n8/n8/n8'+
+  '/n8/n8/n8/n8/n8/n8/n8X0bU/n8/n8/n8/n8/gAAAAJpBmmAQrwpFAAEFKKAAIKUUAAQUooAAgpRQABBSigACClFAAEFKKAAIKUUAAQUooAAg'+
+  'pRQABBSigACClFAAEFKKAAIKUUAAQUooAAgpRwABBljgACL5ifE+J8T4nxPifE+J8/n8/n8/n8/n8/n8/n8/n8/n8/n8/n8/n8/n8/n8/n8/n8'+
+  '/n8/n8/n8/n8/n8/n8/n8/n8/n8/n8AAADI21vb3YAAABsbXZoZAAAAAAAAAAAAAAAAAAAA+gAAAPoAAEAAAEAAAAAAAAAAAAAAAABAAAAAAAA'+
+  'AAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAJNdHJhawAAAFx0a2hkAAAAAwAAAAAAAA'+
+  'AAAAAAAQAAAAAAAAPoAAAAAAAAAAAAAAAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAQAAAAAAAAAAAAAAAAAAQAAAAACgAAAAWgAAAAAAJGVkdHMA'+
+  'AAAcZWxzdAAAAAAAAAABAAAD6AAAAAAAAQAAAAABxW1kaWEAAAAgbWRoZAAAAAAAAAAAAAAAAAAAQAAAAEAAVcQAAAAAAC1oZGxyAAAAAAAAAA'+
+  'B2aWRlAAAAAAAAAAAAAAAAVmlkZW9IYW5kbGVyAAAAAXBtaW5mAAAAFHZtaGQAAAABAAAAAAAAAAAAAAAkZGluZgAAABxkcmVmAAAAAAAAAAEA'+
+  'AAAMdXJsIAAAAAEAAAEwc3RibAAAAKhzdHNkAAAAAAAAAAEAAACYYXZjMQAAAAAAAAABAAAAAAAAAAAAAAAAAAAAAACgAFoASAAAAEgAAAAAAA'+
+  'AAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAABj//wAAAC5hdmNDAULACv/hABdnQsAK2go35IQAAAMABAAAAwAiPEiagAEABGjO'+
+  'D8gAAAAUYnRydAAAAAAAABFAAAAAAAAAABhzdHRzAAAAAAAAAAEAAAAEAAAQAAAAABRzdHNzAAAAAAAAAAEAAAABAAAAHHN0c2MAAAAAAAAAAQ'+
+  'AAAAEAAAAEAAAAAQAAACRzdHN6AAAAAAAAAAAAAAAEAAAARQAAAJ4AAACnAAAAngAAABRzdGNvAAAAAAAAAAEAAAAwAAAAYnVkdGEAAABabWV0'+
+  'YQAAAAAAAAAhaGRscgAAAAAAAAAAbWRpcmFwcGwAAAAAAAAAAAAAAAAtaWxzdAAAACWpdG9vAAAAHWRhdGEAAAABAAAAAExhdmY2My4xNi4xMD'+
+  'A=','base64')
+const clipSha256=createHash('sha256').update(clip).digest('hex')
+function projected(fields,cameras,at,id,mode) {
+  const detector={name:'YOLOX',kind:'person',minScore:2500}
+  const hits=[[],[[3900,4100,1400,3800,9020]],[[5000,5000,2500,5000,8126]],[]]
+  const legacy=mode==='legacy', empty=id==='room2'
+  const rows=cameras.slice(0,2).map((c,i)=>({...c,source:'model',frames:4,fps:4,offset:400,
+    detector:legacy?undefined:{...detector,hitFrames:i?0:2}}))
+  const track=id?{camera:id,fps:4,frames:4,width:160,height:90,
+    tracks:{person:[[7000,5000,1500,3400]],helmet:[[7000,3500,700,800]]},
+    recognition:legacy?undefined:{...detector,sha256:'f'.repeat(64),clipSha256:mode==='bad-clip'?'0'.repeat(64):clipSha256,
+      frames:empty?[[],[],[],[]]:hits}}:null
+  if (id && mode==='bad-box') hits[2][0][4]=10001
+  if (id && mode==='bad-count') hits.pop()
+  if (id && mode==='bad-kind') track.recognition.kind='vehicle'
+  return {...fields,mode:'simulation',cameras:rows,track,events:[
+    {id:'p',zone:rows[0].zone,title:'人员巡检',kind:'person',camera:'aisle',time:at-2000,score:0.8126}
+  ]}
+}
 
 // Fire readings and images are local fixtures. No camera, model download or
 // customer service is involved. Only the bridge can supply observation data.
@@ -12,7 +53,7 @@ export async function checkPatrol(browser,open,{base,telemetry,at}) {
     name:['进线柜','低压柜','消防水泵','配电变压器'][i],classes:['person','helmet'],gatewayId:'east',source:'camera',
     width:160,height:90,state:'normal',time:at,devices:i?[]:['in1']}))
   const fields={mode:'ingest',channels:[{gatewayId:'east',lastAt:at,connected:true}],generatedAt:at}
-  for (const [w,h] of [[320,568],[412,840],[840,700],[1200,800]]) {
+  for (const [w,h] of [[320,568],[412,840],[840,700],[1200,800],[1366,768]]) {
     let mode='', jpeg='', waiter
     const calls=[]
     const {page,$,errors}=await open(browser,w,h,async path=>{
@@ -37,6 +78,8 @@ export async function checkPatrol(browser,open,{base,telemetry,at}) {
       }
       const cam=q.get('camera'), capture=Number(q.get('at')), time=capture || at
       if (capture && mode==='expired') return [410,{}]
+      if (['detect','legacy','bad-clip','bad-box','bad-count','bad-kind'].includes(mode))
+        return [200,projected(fields,cameras,at,cam,mode)]
       const video=pathname==='/api/equipment-monitoring'
       const boxes=video?[]:[['person',0.50,0.40,0.25,0.50,0.94],['helmet',0.5,0.25,0.10,0.10,0.72]]
       const frame=cam?{time,camera:mode==='mismatch'?'other':cam,width:160,height:90,jpeg,boxes}:null
@@ -51,7 +94,7 @@ export async function checkPatrol(browser,open,{base,telemetry,at}) {
     const back=()=>page.evaluate(()=>window.onHuinengBack())
     const inspect=async()=>{
       const over=await page.evaluate(()=>[...document.querySelectorAll(
-        '#sheet,#detail,#detailInfo,.pt-desk,.pt-directory,.pt-list,.pt-stage,.pt-modes,.pt-row,.pt-tools,.pt-summary,.pt-lead,.pt-wall,.pt-controls'
+        '#sheet,#detail,#detailInfo,.pt-desk,.pt-directory,.pt-list,.pt-stage,.pt-modes,.pt-row,.pt-tools,.pt-summary,.pt-lead,.pt-wall,.pt-controls,.pt-layers,.pt-switches'
       )].filter(n=>n.clientWidth && n.scrollWidth>n.clientWidth+1).map(n=>n.className || n.id))
       assert.deepEqual(over,[])
     }
@@ -129,6 +172,89 @@ export async function checkPatrol(browser,open,{base,telemetry,at}) {
       assert.equal(await $('.pt-trend').count(),1)
       await $('#close').tap()
       await $('#overlay').waitFor({state:'hidden'})
+      if (w===320 || w===1200 || w===1366) {
+        let movieCount=0
+        await page.route(base+'patrol/*.mp4',route=>{
+          movieCount++
+          return route.fulfill({contentType:'video/mp4',body:clip})
+        })
+        const layer=name=>$('.pt-switches button').filter({hasText:name})
+        const screen=i=>$('.pt-picture[data-frame="'+i+'"]').waitFor()
+        const event=async()=>{
+          await $('.pt-filters button').last().tap()
+          await $('.pt-row').filter({hasText:'人员巡检'}).tap()
+          await screen(2)
+        }
+        mode='detect'
+        await $('#patrolLinks [data-monitor=vision]').tap()
+        await $('.pt-picture[data-frame]').waitFor()
+        assert.equal(await layer('人员识别').getAttribute('aria-pressed'),'true')
+        await event()
+        await inspect()
+        assert.equal(await $('.pt-box').count(),1)
+        assert.match(await $('.pt-box').innerText(),/巡检人员 81\.3%/)
+        const view=await $('.pt-picture').boundingBox(), mark=await $('.pt-box').boundingBox()
+        assert.ok(Math.abs(mark.x-view.x-view.width*0.375)<1 && Math.abs(mark.height-view.height*0.5)<1)
+        if (w>=840) {
+          const controls=await $('.pt-inspection').boundingBox()
+          assert.ok(controls.y+controls.height<=h,'frame and detection controls must fit')
+        }
+        const first=movieCount
+        await layer('模型标注').tap()
+        await screen(2)
+        assert.deepEqual(await $('.pt-picture').boundingBox(),view)
+        assert.equal(await $('.pt-box').count(),2)
+        assert.equal(await $('.pt-layers select').isVisible(),false)
+        assert.doesNotMatch(await $('.pt-box').first().innerText(),/%/)
+        await layer('人员识别').tap()
+        await $('.pt-position').last().tap()
+        await screen(3)
+        assert.equal(await $('.pt-box').count(),0)
+        await $('.pt-peak').tap()
+        await screen(1)
+        assert.match(await $('.pt-box').innerText(),/90\.2%/)
+        await $('.pt-layers select').tap()
+        await $('#choicePanel [role=option]').filter({hasText:'95%'}).tap()
+        assert.equal(await $('.pt-box').count(),0)
+        assert.ok(await $('.pt-peak').isDisabled())
+        await $('.pt-layers select').selectOption('25')
+        assert.equal(await $('.pt-box').count(),1)
+        assert.equal(movieCount,first)
+        await $('.pt-tools [aria-label="放大画面"]').tap()
+        await inspect()
+        await $('.pt-tools [aria-label="退出画面放大"]').tap()
+        await $('#patrolLive').tap()
+        await page.waitForFunction(()=>document.querySelector('.pt-picture video')?.paused===false)
+        await refresh('offline')
+        assert.equal(await $('.pt-box').count(),0)
+        assert.ok(await $('.pt-picture video').evaluate(v=>v.paused))
+        await refresh('detect')
+        await event()
+        await $('.pt-filters button').first().tap()
+        await $('.pt-row[data-key=room2]').tap()
+        await $('.pt-picture[data-camera=room2][data-frame]').waitFor()
+        assert.equal(await layer('模型标注').getAttribute('aria-pressed'),'true')
+        await layer('人员识别').tap()
+        assert.equal(await $('.pt-box').count(),0)
+        assert.ok(await $('.pt-peak').isDisabled())
+        await $('.pt-row[data-key=aisle]').tap()
+        await $('.pt-picture[data-camera=aisle][data-frame]').waitFor()
+        assert.equal(await layer('人员识别').getAttribute('aria-pressed'),'true')
+        for (const state of ['bad-box','bad-count','bad-kind']) {
+          await refresh(state)
+          assert.equal(await $('.pt-box').count(),0)
+          assert.match(await $('.pt-error').innerText(),/格式异常/)
+        }
+        await refresh('bad-clip')
+        await $('.pt-media-msg').filter({hasText:'镜头与识别版本不符'}).waitFor()
+        assert.equal(await $('.pt-box').count(),0)
+        await refresh('legacy')
+        await $('.pt-box[data-kind=helmet]').waitFor()
+        assert.equal(await $('.pt-layers').isVisible(),false)
+        await $('#close').tap()
+        await $('#overlay').waitFor({state:'hidden'})
+        console.log('Mobile YOLOX: source, timestamp, geometry, replay, gap, threshold, clip digest and legacy passed',w)
+      }
       mode='denied'
       await page.reload()
       await $('#showDevices').waitFor()

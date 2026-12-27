@@ -93,9 +93,9 @@ window.patrolDesk=(()=>{
     zone.onchange=()=>{s.zone=zone.value;directory(v,true)}
     const pick=make('pick',make('search',icon('search'),search),zone)
     const aside=make('directory',filters,pick,list)
-    const toolbar=make('toolbar'), wall=make('wall'), chips=make('chips'), controls=make('controls')
+    const toolbar=make('toolbar'), wall=make('wall'), layers=make('layers'), chips=make('chips'), controls=make('controls')
     const devices=make('devices'), fire=make('fire-body'), blank=el('p','pt-blank','正在读取站点…')
-    const stage=make('stage',toolbar,wall,controls,chips,devices,fire,blank)
+    const stage=make('stage',toolbar,wall,controls,make('inspection',layers,chips),devices,fire,blank)
     const split=make('split',aside,stage)
     const root=make('desk',modeBar,error,summary,split)
     root.dataset.view=s.mode
@@ -103,7 +103,7 @@ window.patrolDesk=(()=>{
     const refresh=$('patrolRefresh')
     refresh.onclick=()=>{dispose(v,false);load(v)}
     $('patrolStamp').replaceChildren(stamp)
-    v.ui={root,stamp,error,summary,aside,filters,pick,list,search,zone,stage,split,toolbar,wall,controls,chips,devices,fire,blank}
+    v.ui={root,stamp,error,summary,aside,filters,pick,list,search,zone,stage,split,toolbar,wall,controls,layers,chips,devices,fire,blank}
     empty(v,'正在读取站点…')
     load(v)
   }
@@ -113,7 +113,7 @@ window.patrolDesk=(()=>{
     ui.blank.textContent=message
     ui.blank.hidden=false
     ui.summary.hidden=ui.filters.hidden=ui.pick.hidden=true
-    ui.toolbar.hidden=ui.controls.hidden=ui.chips.hidden=ui.devices.hidden=ui.fire.hidden=ui.wall.hidden=true
+    ui.toolbar.hidden=ui.controls.hidden=ui.layers.hidden=ui.chips.hidden=ui.devices.hidden=ui.fire.hidden=ui.wall.hidden=true
     ui.list.replaceChildren()
     ui.aside.hidden=true
     ui.split.classList.add('pt-empty')
@@ -243,6 +243,7 @@ window.patrolDesk=(()=>{
       return
     }
     v.unbound=false
+    if (s.id!==id) { s.recognition=undefined; s.min=0 }
     s.id=id;s.at=at;s.index=-1;s.focus='';s.pin={}
     if (at) s.layout=1
     if (s.layout===4 && s.mode==='equipment' && v.report.mode==='simulation') {
@@ -253,7 +254,7 @@ window.patrolDesk=(()=>{
     }
     if (s.mode!=='fire') {
       v.ui.chips.replaceChildren()
-      v.tags=''
+      v.ui.layers.hidden=true
       dispose(v)
       v.ui.blank.textContent='正在读取画面…'
       v.ui.blank.hidden=false
@@ -331,6 +332,8 @@ window.patrolDesk=(()=>{
         fire?(state==='offline'||state==='fault'?status(state):format(item,item.value)):state==='normal'?'在线':status(state)
       const side=make('end',el('b','',end))
       if (events && fire && target && review) side.append(el('small','','回看'))
+      if (events && !fire && Number.isFinite(item.score) && item.score>=0 && item.score<=1)
+        side.append(el('small','',(item.score*100).toFixed(1)+'%'))
       if (!events && !fire) side.append(el('small','',clock(item.time)))
       b.append(el('i','pt-dot'),identity,side,icon('next'))
       frag.append(b)
@@ -356,6 +359,8 @@ window.patrolDesk=(()=>{
     ui.controls.hidden=ui.toolbar.hidden=ui.wall.hidden=ui.devices.hidden=fire
     ui.fire.hidden=!fire
     ui.chips.hidden=s.mode!=='vision'
+    ui.stage.classList.toggle('pt-model-vision',s.mode==='vision' && row.source==='model')
+    ui.stage.classList.toggle('pt-replay',!!s.at)
     previewList(v)
     if (fire) {
       const states=[['normal','正常'],['alarm','火警'],['attention','预警'],['fault','故障'],['offline','离线']]
@@ -376,6 +381,7 @@ window.patrolDesk=(()=>{
       return
     }
     toolbar(v,valid.length)
+    layers(v)
     drawWall(v)
     controls(v)
     readings(v)
@@ -453,13 +459,80 @@ window.patrolDesk=(()=>{
     const first=Math.max(0,Math.min(list.length-4,4*Math.floor(i/4)))
     return list.slice(first,first+4)
   }
+  function useRecognition(v) {
+    const d=active(v)?.detector
+    return !!d && (v.s.recognition ?? (d.hitFrames>0))
+  }
+  function confidence(v,minimum=0) {
+    const input=el('select')
+    input.setAttribute('aria-label','最低置信度')
+    for (const n of [minimum,...[25,50,70,80,85,90,95].filter(n=>n>minimum)]) {
+      input.append(new Option(n?'≥ '+n+'%':'全部置信度',n))
+    }
+    input.value=String(Math.max(v.s.min,minimum))
+    input.onchange=()=>{
+      v.s.min=Number(input.value)
+      v.s.focus=''
+      layers(v)
+      drawWall(v)
+    }
+    return input
+  }
+  function layers(v) {
+    const {s,ui}=v, row=active(v), host=ui.layers
+    const layer=v.report.track?.recognition
+    host.hidden=s.mode!=='vision' || !row.detector || !layer
+    if (host.hidden) return
+    const recognition=useRecognition(v)
+    const minimum=row.detector.minScore/100
+    const key=[row.id,layer.clipSha256,layer.sha256,minimum].join('/')
+    if (host.dataset.key!==key) {
+      const switches=make('switches')
+      switches.setAttribute('role','group')
+      switches.setAttribute('aria-label','画面图层')
+      for (const [name,detect] of [['人员识别',true],['模型标注',false]]) {
+        const b=toggle(name,recognition===detect,()=>{
+          s.recognition=detect
+          s.focus=''
+          layers(v)
+          drawWall(v)
+        })
+        switches.append(b)
+      }
+      const peak=button('pt-peak','最佳帧',()=>{
+        const i=Number(peak.dataset.index)
+        if (i<0 || peak.disabled || !v.report) return
+        if (!s.at) s.at=v.report.generatedAt
+        s.index=i
+        paint(v)
+      })
+      peak.prepend(icon('image'))
+      peak.setAttribute('aria-label','定位最高置信度帧')
+      host.replaceChildren(switches,confidence(v,minimum),peak)
+      host.dataset.key=key
+    }
+    const [switches,threshold,peak]=host.children
+    select(switches.firstChild,recognition)
+    select(switches.lastChild,!recognition)
+    threshold.hidden=peak.hidden=!recognition
+    if (!recognition) return
+    threshold.value=String(Math.max(s.min,minimum))
+    let best=0,index=-1
+    layer.frames.forEach((boxes,i)=>{
+      for (const box of boxes) if (box[4]>best && box[4]>=s.min*100) { best=box[4];index=i }
+    })
+    peak.dataset.index=String(index)
+    peak.disabled=index<0 || v.stale || (!s.at && row.state==='offline')
+    peak.title=index<0?'当前阈值无检出':'定位到第 '+(index+1)+' 帧'
+  }
   function drawWall(v) {
     if (!v.report || current!==v) return
     const {s,ui}=v, cameras=visibleCameras(v)
     const inspect=s.mode==='vision'
+    const clipDigest=inspect?v.report.track?.recognition?.clipSha256:undefined
     ui.wall.classList.toggle('pt-multi',cameras.length>1)
     for (const [id,p] of v.players) {
-      if (!cameras.some(c=>c.id===id && c.source===p.kind)) {
+      if (clipDigest!==p.clipDigest || !cameras.some(c=>c.id===id && c.source===p.kind)) {
         p.destroy();v.players.delete(id);v.more.delete(id)
       }
     }
@@ -471,7 +544,7 @@ window.patrolDesk=(()=>{
       if (!p) {
         p=patrolPlayer.create(ui.wall,cam,items=>{
           if (v===current && s.id===cam.id && inspect) targets(v,items)
-        })
+        },clipDigest)
         v.players.set(cam.id,p)
         const act=()=>{
           if (s.layout===4) {
@@ -488,7 +561,7 @@ window.patrolDesk=(()=>{
       p.root.setAttribute('role',cameras.length>1?'button':'img')
       p.update({data,row:live,inspect,stale:v.stale || live.state==='offline' ||
         (cam.source==='camera' && !!data && v.report.generatedAt-live.time>=8000),
-        at:s.at,index:s.index,min:s.min,focus:s.focus})
+        at:s.at,index:s.index,min:s.min,focus:s.focus,recognition:inspect && useRecognition(v)})
     }
   }
   function targets(v,items) {
@@ -498,23 +571,14 @@ window.patrolDesk=(()=>{
     const tools=Array.from(counts,([kind,count])=>{
       const b=toggle(label(kind)+(count>1?' ×'+count:''),kind===s.focus,()=>{
         s.focus=s.focus===kind?'':kind
-        targets(v,items)
         drawWall(v)
       })
       b.dataset.kind=kind
       return b
     })
     const total=el('b','',items.length+' 个目标')
-    const threshold=ui.chips.querySelector('select') || el('select')
-    threshold.setAttribute('aria-label','最低置信度')
-    if (!threshold.options.length) for (const n of [0,25,50,70,85,95]) threshold.append(new Option(n?'≥ '+n+'%':'全部置信度',n))
-    threshold.value=String(s.min)
-    threshold.onchange=()=>{
-      s.min=Number(threshold.value)
-      s.focus=''
-      drawWall(v)
-    }
     if (v.report.mode==='ingest') {
+      const threshold=ui.chips.querySelector('select') || confidence(v)
       if (!threshold.isConnected) ui.chips.replaceChildren(total,threshold)
       else ui.chips.firstChild.replaceWith(total)
       while (threshold.nextSibling) threshold.nextSibling.remove()

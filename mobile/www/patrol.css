@@ -55,7 +55,7 @@
 .pt-search { color:var(--muted);flex:1;background:var(--field);padding-left:10px;border-radius:7px;gap:2px }
 .pt-search input { padding:0 6px;min-height:38px;font-size:13px;width:100%;margin:0;border:0;background:transparent;outline:0 }
 .pt-search:focus-within { box-shadow:inset 0 0 0 1px var(--pt-sky) }
-.pt-pick select,.pt-chips select { background-color:var(--field);border:1px solid #294663;font-size:13px;border-radius:7px;margin:0;min-height:38px;padding:0 7px;width:auto;max-width:39%;text-overflow:ellipsis }
+.pt-pick select,.pt-chips select,.pt-layers select { background-color:var(--field);border:1px solid #294663;font-size:13px;border-radius:7px;margin:0;min-height:38px;padding:0 7px;width:auto;max-width:39%;text-overflow:ellipsis }
 .pt-filters { flex:none;border-bottom:1px solid var(--rule);justify-content:space-between;gap:5px }
 .pt-filters button { font-size:13px;color:var(--muted);border-bottom:2px solid transparent }
 .pt-filters [aria-pressed=true] { border-color:var(--pt-sky);color:var(--pt-sky);font-weight:600 }
@@ -135,7 +135,16 @@
 .pt-lens strong { overflow:hidden;text-overflow:ellipsis;white-space:nowrap }
 .pt-lens .pt-source { flex:none;line-height:16px;padding:2px 5px;background:#11334ddd;border-radius:3px;color:#d6f2ff }
 .pt-media-msg { font-size:13px;background:#06111fd6;padding:6px 10px;border-radius:5px }
-.pt-chips { overflow:auto;padding:9px 0;scrollbar-width:none }
+.pt-layers,.pt-switches { display:flex;align-items:center;gap:6px }
+.pt-layers { margin-top:10px;flex-wrap:wrap }
+.pt-layers button { font-size:13px;min-height:38px;padding:0 8px;color:var(--muted) }
+.pt-switches { gap:0;background:var(--field);border-radius:7px }
+.pt-switches button[aria-pressed=true] { color:#e2f7ff;border-radius:7px;background:#20527e;font-weight:600 }
+.pt-layers select { margin-left:auto;color:var(--ink);font-variant-numeric:tabular-nums }
+.pt-layers .pt-peak { display:flex;align-items:center;gap:4px;padding-inline:4px;color:var(--accent) }
+.pt-layers .pt-peak svg { width:15px;height:15px }
+.pt-peak:disabled { opacity:.52;color:var(--muted) }
+.pt-chips { overflow:auto;padding:9px 0;scrollbar-width:none;min-height:54px }
 .pt-chips>* { flex:none }
 .pt-chips b { font-size:13px;color:var(--pt-sky) }
 .pt-chips button { background:var(--field);font-size:13px }
@@ -150,6 +159,26 @@
 .pt-desk.pt-expanded .pt-directory,.pt-expanded :is(.pt-modes,.pt-devices) { display:none }
 .pt-expanded .pt-split { display:block }
 .pt-expanded .pt-stage { max-width:min(100%,calc((100dvh - 208px)*16/9));min-width:min(100%,440px);margin:auto }
+.pt-expanded .pt-stage.pt-model-vision { max-width:min(100%,calc((100dvh - 266px)*16/9)) }
+@media (min-width:840px) {
+  .pt-desk:not(.pt-expanded) .pt-stage.pt-model-vision { container:patrol / size }
+  .pt-expanded .pt-stage.pt-model-vision { max-width:min(100%,calc((100dvh - 224px)*16/9));container:patrol / inline-size }
+}
+@container patrol (min-width:550px) {
+  .pt-stage .pt-inspection { display:flex;align-items:center;gap:18px }
+  .pt-stage .pt-layers { flex:none;margin-top:0;gap:8px }
+  .pt-stage .pt-chips { margin-left:auto }
+  .pt-stage .pt-layers select { max-width:none }
+}
+@container patrol (min-height:360px) {
+  /* Reserve space for layer switches and frame controls without shifting the
+     image between detection and annotation. The clip itself is always 16:9. */
+  .pt-model-vision .pt-wall { --pad:162px;--seek:0px;max-width:max(320px,calc((100cqh - var(--pad) - var(--seek))*16/9));margin-inline:auto }
+  .pt-model-vision.pt-replay .pt-wall { --seek:44px }
+}
+@container patrol (min-height:360px) and (min-width:550px) {
+  .pt-model-vision .pt-wall { --pad:110px }
+}
 @container (max-width:285px) {
   .pt-lens { font-size:11px;padding:7px 6px 5px }
   .pt-lens time,.pt-source { display:none }
@@ -168,6 +197,10 @@
   .pt-reading strong { font-size:28px }
   .pt-tools button,.pt-segments button,.pt-chips button { padding:0 14px;min-height:40px;font-size:14px }
   .pt-picture { border-radius:10px }
+  .pt-layers { gap:12px }
+  .pt-layers .pt-switches button { font-size:14px;min-height:40px;padding-inline:14px }
+  .pt-layers .pt-peak { font-size:14px }
+  .pt-layers select { min-height:40px }
   .pt-cursor-caption,.pt-cursor-caption :is(time,small) { font-size:14px }
   .pt-plant button { padding:14px 18px }
   .pt-plant b { font-size:20px }
@@ -207,9 +240,13 @@
   #overlay.patrol #patrolStamp { font-size:11px }
   #overlay.patrol #detailTitle { font-size:15px }
   .pt-controls button { width:34px }
+  .pt-layers { gap:4px }
+  .pt-layers button,.pt-layers select { font-size:12px;padding-inline:6px }
+  .pt-layers .pt-peak { padding-inline:2px }
+  .pt-layers .pt-peak svg { display:none }
 }
 @media (prefers-reduced-motion:no-preference) {
-  .pt-modes button,.pt-chips button,.pt-row,.pt-summary button { transition:color .16s,background-color .16s,border-color .16s }
+  .pt-modes button,.pt-chips button,.pt-row,.pt-summary button,.pt-switches button { transition:color .16s,background-color .16s,border-color .16s }
   .pt-desk { animation:pt-enter .18s ease-out }
   @keyframes pt-enter { from { opacity:.45;transform:translateY(4px) } }
 }
