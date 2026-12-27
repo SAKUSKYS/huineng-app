@@ -6,7 +6,7 @@
   "scripts": {
     "prepare:3d": "node mobile/prepare-twin.mjs",
     "build:3d": "node mobile/build-twin.mjs",
-    "test": "node mobile/test-ui.mjs && node mobile/test-tablet.mjs && node mobile/test-alarm-log.mjs && node mobile/test-switch.mjs && node mobile/test-history-list.mjs && node mobile/test-electrical.mjs && node mobile/test-trend-range.mjs && node mobile/test-layout.mjs && node mobile/test-workorders.mjs && node mobile/test-energy-balance.mjs && node mobile/test-inspections.mjs && node mobile/test-duty.mjs && node mobile/test-daily-report.mjs && node mobile/test-watch.mjs && node mobile/test-shift-energy.mjs && node mobile/test-notifications.mjs && node mobile/test-field-kit.mjs && node mobile/test-handover.mjs && node mobile/test-pickers.mjs && node mobile/test-calendar.mjs"
+    "test": "node mobile/test-ui.mjs && node mobile/test-tablet.mjs && node mobile/test-alarm-log.mjs && node mobile/test-switch.mjs && node mobile/test-history-list.mjs && node mobile/test-electrical.mjs && node mobile/test-trend-range.mjs && node mobile/test-layout.mjs && node mobile/test-workorders.mjs && node mobile/test-energy-balance.mjs && node mobile/test-acquisition.mjs && node mobile/test-inspections.mjs && node mobile/test-duty.mjs && node mobile/test-daily-report.mjs && node mobile/test-watch.mjs && node mobile/test-shift-energy.mjs && node mobile/test-notifications.mjs && node mobile/test-field-kit.mjs && node mobile/test-handover.mjs && node mobile/test-pickers.mjs && node mobile/test-calendar.mjs"
   },
   "dependencies": {
     "three": "0.180.0"
