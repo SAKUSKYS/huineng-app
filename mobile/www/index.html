@@ -40,6 +40,8 @@
   <script defer src="tablet.js"></script>
   <link rel="stylesheet" href="link-monitor.css">
   <script defer src="link-monitor.js"></script>
+  <link rel="stylesheet" href="collection.css">
+  <script defer src="collection-data.js"></script>
   <link rel="stylesheet" href="workorders.css">
   <link rel="stylesheet" href="inspections.css">
   <link rel="stylesheet" href="power-map.css">
@@ -58,6 +60,7 @@
   <script defer src="acquisition-data.js"></script>
   <script defer src="acquisition-stats.js"></script>
   <script defer src="acquisition.js"></script>
+  <script defer src="collection.js"></script>
   <link rel="stylesheet" href="field-kit.css">
   <script defer src="field-kit.js"></script>
   <link rel="stylesheet" href="calendar.css">
@@ -287,7 +290,7 @@
   </div>
   <div id="overlay" hidden>
     <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
-      <header class="line"><button aria-label="返回" id="detailBack" data-icon="back" hidden></button><h2 id="detailTitle"></h2><button type="button" id="favorite" aria-pressed="false" hidden><span data-icon="star"></span><span id="favoriteLabel">加为常用</span></button><button aria-label="关闭" id="close" data-icon="close"></button></header>
+      <header class="line"><button aria-label="返回" id="detailBack" data-icon="back" hidden></button><h2 id="detailTitle"></h2><button type="button" id="collectionRefresh" class="link" aria-label="刷新采集诊断" data-icon="refresh">刷新</button><button type="button" id="favorite" aria-pressed="false" hidden><span data-icon="star"></span><span id="favoriteLabel">加为常用</span></button><button aria-label="关闭" id="close" data-icon="close"></button></header>
       <p id="favoriteError" role="alert" hidden></p>
       <div id="detail"></div>
     </section>

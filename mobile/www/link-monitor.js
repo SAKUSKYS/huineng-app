@@ -81,6 +81,7 @@ window.linkMonitor = (() => {
       times.append(item)
     }
     root.append(times)
+    if (!sample) root.append(relation('gatewayDiagnosis','采集诊断',()=>window.collectionDesk.open(c.gatewayId)))
     if (feed.error) root.append(el('small','lm-failure','缓存于 '+date(feed.at,true)))
     root.append(fields([
       ['上报周期',seconds(c.intervalMs)],['超时判定',seconds(c.staleMs)],

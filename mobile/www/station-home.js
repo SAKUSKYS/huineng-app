@@ -169,6 +169,11 @@ window.stationHome = (() => {
     host.hidden = !rows.length
     if (!rows.length) return
     const head = title(sample ? '采样时网关' : '采集链路','profile')
+    if (!sample) {
+      const diagnosis=button('link','采集诊断',()=>window.collectionDesk.open('',diagnosis))
+      diagnosis.append(icon('next'))
+      head.lastElementChild.replaceWith(diagnosis)
+    }
     const group = el('div','group')
     for (const c of rows) group.append(window.linkMonitor.navRow(c))
     host.append(head,group)

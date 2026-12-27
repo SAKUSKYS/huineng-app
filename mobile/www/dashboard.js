@@ -318,6 +318,7 @@ function closeSheet() {
   returnFocus = null
 }
 function detailBack() {
+  if (selected?.kind==='collection' && window.collectionDesk.back(selected)) return
   window.switchPanel.detach()
   if (!sheetHistory.length) return closeSheet()
   selected = sheetHistory.pop()
@@ -490,7 +491,7 @@ function details() {
     $('favorite').setAttribute('aria-pressed',String(pinned))
     $('favoriteLabel').textContent = pinned ? '已加常用' : '加为常用'
   }
-  $('detailTitle').textContent = {point:'测点详情',alarm:'告警详情',device:'设备详情',connection:'连接诊断'}[selected.kind]
+  $('detailTitle').textContent = {point:'测点详情',alarm:'告警详情',device:'设备详情',connection:'连接诊断',collection:'采集诊断'}[selected.kind]
   if (!$('detailInfo')) {
     if (sample) root.append(el('p','sample-note','离线样例 · '+date(frame().timestamp,true)))
     root.append(block('detailInfo'))
@@ -506,6 +507,7 @@ function details() {
     window.orderEditor.mount(panel,selected)
     return
   }
+  if (selected.kind === 'collection') return window.collectionDesk.mount(panel,selected)
   if (selected.kind === 'connection') {
     window.linkMonitor.render(panel)
     restoreScroll()
@@ -546,6 +548,7 @@ function profile() {
   ]))
   if (!sample) group.append(window.linkMonitor.summary())
   root.append(group)
+  if (!sample && gateway().gatewayId) root.append(relation('accountCollection','采集诊断',()=>window.collectionDesk.open('',$('accountCollection'))))
   if (!sample) root.append(relation('accountSites','我的站点',()=>window.fieldKit.open('sites')))
   if (window.fieldKit.canManageSessions()) root.append(relation('accountSessions','登录会话',()=>window.fieldKit.open('sessions')))
   if (window.fieldKit.canDraft()) root.append(relation('accountDrafts','巡检草稿',()=>window.fieldKit.open('drafts')))
