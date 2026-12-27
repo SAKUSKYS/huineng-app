@@ -51,6 +51,8 @@
   <link rel="stylesheet" href="duty.css">
   <script defer src="alarm-capture.js"></script>
   <script defer src="duty.js"></script>
+  <link rel="stylesheet" href="calculated.css">
+  <script defer src="calculated.js"></script>
   <link rel="stylesheet" href="watch.css">
   <script defer src="watch.js"></script>
   <link rel="stylesheet" href="daily-report.css">
@@ -178,6 +180,7 @@
       <section id="points" hidden>
         <div class="points-title">
           <h2>测点</h2>
+          <button type="button" id="calculatedOpen" class="link" hidden><span data-icon="analysis"></span>虚拟测点</button>
           <button type="button" id="onlyFavorites" aria-pressed="false"><span data-icon="star"></span>仅看常用</button>
         </div>
         <div class="lookup"><span data-icon="search"></span><input type="search" aria-label="搜索测点" id="search" placeholder="搜索名称、设备或编号" autocomplete="off"></div>

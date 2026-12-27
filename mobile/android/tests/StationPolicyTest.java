@@ -109,6 +109,14 @@ public final class StationPolicyTest {
         for (String query : new String[]{"", "90", "7&days=1", "30&before=simulation-0", "1&limit=40"})
             expect(false, "GET", StationPolicy.CAPTURES + query);
         expect(false, "GET", StationPolicy.CAPTURE + "simulation-01");
+        String calculated = "calc-" + "f".repeat(32);
+        for (String path : new String[]{StationPolicy.CALCULATED, StationPolicy.CALCULATED_DETAIL + calculated}) {
+            expect(true, "GET", path);
+            expect(false, "POST", path);
+        }
+        for (String bad : new String[]{"", calculated + "0", calculated + "&id=" + calculated,
+                calculated.toUpperCase(), "in1.p", "calc-" + "0".repeat(31), calculated + "#edit"})
+            expect(false, "GET", StationPolicy.CALCULATED_DETAIL + bad);
         expect(true, "GET", StationPolicy.ORDERS);
         for (String path : new String[]{StationPolicy.ORDERS, StationPolicy.ASSIGNMENT,
                 StationPolicy.STATUS, StationPolicy.ORDER_NOTE}) {

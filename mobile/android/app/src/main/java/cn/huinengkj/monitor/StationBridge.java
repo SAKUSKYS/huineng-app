@@ -248,6 +248,9 @@ public final class StationBridge {
         final Set<String> alarmIds = new HashSet<>();
         final Set<String> pointAlarmIds = new HashSet<>();
         final Set<String> archivedAlarmIds = new HashSet<>();
+        boolean viewCalculated;
+        final Set<String> calculatedIds = new HashSet<>();
+        long calculatedRequest = -1;
         long directoryRequest = -1;
 
         Session(String origin) {
@@ -567,6 +570,16 @@ public final class StationBridge {
                 }
                 if (alarm == null) previous.directoryRequest = id;
             }
+            if (path.startsWith(CALCULATED)) {
+                if (!req.isNull("body")) throw new IllegalArgumentException();
+                boolean list = CALCULATED.equals(path);
+                if (!signedIn || !previous.viewCalculated || (!list && (!previous.viewAnalysis ||
+                        !previous.calculatedIds.contains(path.substring(CALCULATED_DETAIL.length()))))) {
+                    reply(id, 403, error("请核对测点与分析权限，刷新本站虚拟测点。"));
+                    return;
+                }
+                if (list) previous.calculatedRequest = id;
+            }
             byte[] payload;
             if (DEVICES.equals(path)) {
                 if (!devicePost && !req.isNull("body")) throw new IllegalArgumentException();
@@ -866,6 +879,8 @@ public final class StationBridge {
                 data = error(LOGIN.equals(path) ? "登录名或密码不正确。" : "会话已失效，请重新登录。");
             } else if ((path.startsWith(CAPTURE) || path.startsWith(CAPTURES)) && status == 404) {
                 data = error("本站未提供现场留档。");
+            } else if (path.startsWith(CALCULATED) && status == 404) {
+                data = error("本站未提供该虚拟测点。");
             } else if (DEVICES.equals(path) && status != 200) {
                 data = error("无法管理登录会话。");
             } else if (status == 403 && !switchRoute(path)) {
@@ -916,6 +931,8 @@ public final class StationBridge {
                         return;
                     } else if (rejectedFeed) {
                         next.visiblePoints = null;
+                        next.calculatedIds.clear();
+                        next.calculatedRequest = -1;
                         next.modelClips.clear();
                         next.simulation = next.model = false;
                     } else if (status == 200 && identity) {
@@ -925,7 +942,9 @@ public final class StationBridge {
                         next.otherSessions.clear();
                         next.favoritesKey = favoritesKey(next.origin, data);
                         next.manageAlarms = next.manageOrders = next.manageInspections = false;
-                        next.viewOrders = next.viewAlarms = next.viewInspections = next.viewEnergy = next.viewAnalysis =
+                        next.calculatedIds.clear();
+                        next.calculatedRequest = -1;
+                        next.viewCalculated = next.viewOrders = next.viewAlarms = next.viewInspections = next.viewEnergy = next.viewAnalysis =
                                 "demo".equals(data.optString("mode"));
                         next.inspections = new InspectionAccess();
                         next.orderDevices.clear();
@@ -948,6 +967,7 @@ public final class StationBridge {
                                 String permission = permissions.optString(i);
                                 if ("monitor.view".equals(permission)) next.viewMonitor = here;
                                 if ("analysis.view".equals(permission)) next.viewAnalysis = here;
+                                if ("devices.view".equals(permission)) next.viewCalculated = here;
                                 if ("workorders.view".equals(permission)) next.viewOrders = here;
                                 if ("inspections.view".equals(permission)) next.viewInspections = here;
                                 if ("analysis.view".equals(permission) || "monitor.view".equals(permission)
@@ -966,6 +986,17 @@ public final class StationBridge {
                             if (next.favoritesKey == null) stopAlerts();
                             else watch.session(next.favoritesKey, user, next.viewAlarms, next.viewOrders,
                                     next.viewInspections, next.expires);
+                        }
+                    } else if (CALCULATED.equals(path) && id == next.calculatedRequest) {
+                        // Formula results never enter the physical point or control allow lists.
+                        next.calculatedIds.clear();
+                        JSONArray items = data.optJSONArray("items");
+                        if (status == 200 && items != null && items.length() <= 64) {
+                            for (int i = 0; i < items.length(); i++) {
+                                JSONObject item = items.optJSONObject(i);
+                                if (item != null && CALCULATED_ID.matcher(item.optString("id")).matches())
+                                    next.calculatedIds.add(item.optString("id"));
+                            }
                         }
                     } else if (path.startsWith(CAPTURES) && id == next.directoryRequest) {
                         // Only the current directory page is eligible for archive reads.

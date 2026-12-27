@@ -260,6 +260,7 @@ function clear(resetNative = true) {
   window.choicePicker?.reset()
   window.calendar?.reset()
   window.duty?.reset()
+  window.calculated?.reset()
   window.watchDesk?.reset()
   window.fieldKit?.reset()
   window.shiftEnergy?.reset()
@@ -823,6 +824,7 @@ function render() {
   $('dutyHome').hidden = !sitePermission('alarms.view','inspections.view','workorders.view')
   window.watchDesk?.update()
   window.duty?.sync()
+  window.calculated?.sync()
   window.fieldKit?.sync()
   window.shiftEnergy?.update()
   window.dailyReport?.sync()
@@ -870,8 +872,10 @@ $('dailyReportOpen').onclick = ()=>window.dailyReport.open()
 $('shiftReport').onclick = ()=>window.shiftEnergy.open()
 $('scanDevice').onclick = ()=>window.fieldKit.open('scanner')
 $('dutyHome').onclick = ()=>window.duty.open('queue')
+$('calculatedOpen').onclick = ()=>window.calculated.open()
 window.onHuinengBack = () => {
   if (window.choicePicker?.back() || window.calendar?.back()) return true
+  if (window.calculated?.back()) return true
   if (window.fieldKit?.back() || window.duty?.back() || window.dailyReport?.back() ||
       window.shiftEnergy?.back() || (!selected && window.watchDesk?.back())) return true
   if (window.fieldOps.guard(detailBack)) return true

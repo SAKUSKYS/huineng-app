@@ -175,8 +175,10 @@ public final class StationHistoryTest {
                 if ("demo".equals(name)) response = "{\"mode\":\"demo\"}";
                 else {
                     String permissions = "hidden".equals(name) ? "[]" : "viewer".equals(name)
-                            ? "[\"workorders.view\",\"inspections.view\",\"monitor.view\",\"alarms.view\"]"
-                            : "outside".equals(name) || "analyst".equals(name) ? "[\"analysis.view\",\"alarms.view\"]"
+                            ? "[\"workorders.view\",\"inspections.view\",\"monitor.view\",\"alarms.view\",\"devices.view\"]"
+                            : "outside".equals(name) ? "[\"analysis.view\",\"alarms.view\",\"devices.view\"]"
+                            : "analyst".equals(name) ? "[\"analysis.view\",\"alarms.view\"]"
+                            : "sso".equals(name) ? "[\"workorders.view\",\"inspections.view\",\"analysis.view\",\"devices.view\"]"
                             : "no-inspections".equals(name) ? "[\"workorders.view\",\"workorders.manage\",\"inspections.manage\"]"
                             : "[\"workorders.view\",\"workorders.manage\",\"inspections.view\",\"inspections.manage\",\"analysis.view\"]";
                     String scope = "outside".equals(name) ? "[]" : "[\"@current-station\"]";
@@ -190,7 +192,12 @@ public final class StationHistoryTest {
             } else if (path.equals("/api/telemetry")) response = "{\"source\":\"simulation\",\"points\":[]}";
             else if (path.equals(StationPolicy.ALARMS)) response = "{\"events\":[{\"id\":\"simulation-1\","
                     + "\"pointId\":\"in1.ia\"},{\"id\":\"simulation-2\",\"pointId\":null}]}";
-            else if (path.equals("/api/alarm-captures")) {
+            else if (path.equals(StationPolicy.CALCULATED)) {
+                check("GET".equals(exchange.getRequestMethod()) && exchange.getRequestHeaders().getFirst("X-Role") == null,
+                        "calculated points must be read-only");
+                response = exchange.getRequestURI().getQuery() == null
+                        ? "{\"items\":[{\"id\":\"calc-" + "1".repeat(32) + "\"}]}" : "{\"samples\":[]}";
+            } else if (path.equals("/api/alarm-captures")) {
                 response = "{\"items\":[{\"id\":\"simulation-3\",\"pointId\":\"in1.ia\"}]}";
             } else if (path.equals("/api/alarm-capture")) {
                 check("GET".equals(exchange.getRequestMethod()) && exchange.getRequestHeaders().getFirst("X-Role") == null
@@ -254,6 +261,8 @@ public final class StationHistoryTest {
             send(port, 244, StationPolicy.ENERGY + "24"); expect(244, 403);
             String stats = StationPolicy.STATISTICS + "in1.p&days=1&hour=0";
             String capture = StationPolicy.CAPTURE + "simulation-1";
+            String calculated = StationPolicy.CALCULATED_DETAIL + "calc-" + "1".repeat(32);
+            send(port, 541, StationPolicy.CALCULATED); expect(541, 403);
             send(port, 521, capture); expect(521, 403);
             send(port, 380, StationPolicy.EDGE_COLLECTION); expect(380, 403);
             send(port, 270, StationPolicy.QUALITY); expect(270, 403);
@@ -261,6 +270,10 @@ public final class StationHistoryTest {
             send(port, 230, orders); expect(230, 403);
             send(port, 231, StationPolicy.SESSION); expect(231, 200);
             send(port, 522, capture); expect(522, 403);
+            send(port, 542, calculated); expect(542, 403);
+            send(port, 543, StationPolicy.CALCULATED); expect(543, 200);
+            send(port, 544, calculated); expect(544, 200);
+            send(port, 545, StationPolicy.CALCULATED_DETAIL + "calc-" + "a".repeat(32)); expect(545, 403);
             send(port, 523, StationPolicy.ALARMS); expect(523, 200);
             send(port, 524, capture); expect(524, 200);
             send(port, 525, StationPolicy.CAPTURE + "simulation-2"); expect(525, 403);
@@ -307,6 +320,10 @@ public final class StationHistoryTest {
                 send(port, 526, StationPolicy.ALARMS); expect(526, 200);
                 send(port, 527, capture); expect(527, 403);
                 send(port, 533, StationPolicy.CAPTURES + "7"); expect(533, 403);
+                send(port, 546, calculated); expect(546, 403);
+                send(port, 547, StationPolicy.CALCULATED);
+                expect(547, "viewer".equals(name) || "sso".equals(name) ? 200 : 403);
+                send(port, 548, calculated); expect(548, "sso".equals(name) ? 200 : 403);
                 if ("sso".equals(name)) { send(port, 268, StationPolicy.DEVICES); expect(268, 403); }
                 boolean read = !"outside".equals(name) && !"hidden".equals(name);
                 send(port, 239, orders); expect(239, read ? 200 : 403);

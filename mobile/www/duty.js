@@ -584,7 +584,9 @@ window.duty = (() => {
 
   // Use the original sample times for both the trace and the cursor. A missing
   // bucket breaks the line. No client interpolation or replay-generated value.
-  function plot(chart,data,from,to,capture) {
+  function plot(chart,data,from,to,capture,trend) {
+    const position = trend || view
+    const format = trend?.format || String
     const times = new Map()
     for (const s of data.samples) {
       if (Number.isSafeInteger(s?.time) && s.time>=from && s.time<=to) times.set(s.time,s)
@@ -601,7 +603,7 @@ window.duty = (() => {
       min = Math.min(min,s.value)
       max = Math.max(max,s.value)
     }
-    const step = data.stepMs>0?data.stepMs:view.hours===1?10000:60000
+    const step = data.stepMs>0?data.stepMs:position.hours===1?10000:60000
     const x = time=>(time-from)*600/(to-from)
     const y = value=>max===min?80:148-(value-min)*136/(max-min)
     const center = capture ? data.triggerAt : (from+to)/2
@@ -617,19 +619,21 @@ window.duty = (() => {
       return p
     }
     path('duty-grid','M0 12H600M0 80H600M0 148H600')
-    path('duty-event','M'+x(center)+' 0V160')
-    if (capture) path('capture-breaks',samples.filter(s=>s.breakBefore).map(s=>'M'+x(s.time)+' 144v16').join(''))
+    if (!trend) path('duty-event','M'+x(center)+' 0V160')
+    if (capture || trend) path('capture-breaks',samples.filter(s=>s.breakBefore).map(s=>'M'+x(s.time)+' 144v16').join(''))
     let d = '', last = null
     for (const s of rows) {
       if (!valid(s)) { last=null; continue }
-      const gap = !last || (capture ? s.breakBefore : s.gapBefore || s.time-last.time>step*2)
+      const gap = !last || (capture || trend ? s.breakBefore : s.gapBefore || s.time-last.time>step*2)
       d += (gap?'M':'L')+x(s.time).toFixed(2)+' '+y(s.value).toFixed(2)+(gap?'h.01':'')
       last = s
     }
     path('duty-trace',d)
     const cursor = path('duty-cursor','')
     const axis = el('div','duty-pair duty-axis')
-    if (capture) {
+    if (trend) {
+      axis.append(el('small','',date(from)),el('small','',date(to)))
+    } else if (capture) {
       axis.append(el('small','','前 2 分钟'),el('small','warn','触发'),el('small','','后 5 分钟'))
       axis.classList.add('capture-axis')
     } else axis.append(el('small','',date(from)),el('small','warn','事发 '+date(center)),el('small','',date(to)))
@@ -638,24 +642,24 @@ window.duty = (() => {
     const prev = control('back','上一个读数',()=>select(index-1))
     const next = control('next','下一个读数',()=>select(index+1))
     controls.append(prev,value,next)
-    if (!capture) chart.append(el('small','',join('最低 '+min,'最高 '+max+' '+unit)))
+    if (!capture) chart.append(el('small','',join('最低 '+format(min),'最高 '+format(max)+' '+unit)))
     chart.append(graph,axis,controls)
     graph.setAttribute('tabindex','0')
     graph.setAttribute('role','slider')
-    graph.setAttribute('aria-label','回放读数')
+    graph.setAttribute('aria-label',trend?'虚拟测点读数':'回放读数')
     graph.setAttribute('aria-valuemin','1')
     graph.setAttribute('aria-valuemax',samples.length)
     let index = 0
     function select(i) {
       index = Math.max(0,Math.min(samples.length-1,i))
       const s = samples[index]
-      view.cursor = s.time
+      position.cursor = trend && index===samples.length-1 ? null : s.time
       prev.disabled = !index
       next.disabled = index===samples.length-1
       const stamp = capture ? window.alarmCapture.stamp(s.time) : join(date(s.time,true),s.backfilled && '补传')
-      value.replaceChildren(el('strong','',s.value+' '+unit),el('small','',stamp))
+      value.replaceChildren(el('strong','',format(s.value)+' '+unit),el('small','',stamp))
       graph.setAttribute('aria-valuenow',index+1)
-      graph.setAttribute('aria-valuetext',join(stamp,s.value+' '+unit))
+      graph.setAttribute('aria-valuetext',join(stamp,format(s.value)+' '+unit))
       cursor.setAttribute('d','M'+x(s.time)+' 0V160M'+(x(s.time)-6)+' '+y(s.value)+'h12')
       if (capture) capture(index)
     }
@@ -675,8 +679,8 @@ window.duty = (() => {
       e.preventDefault()
       select({ArrowLeft:index-1,ArrowRight:index+1,Home:0,End:samples.length-1}[e.key])
     }
-    nearest(view.cursor || center)
+    nearest(position.cursor || (trend ? to : center))
     return select
   }
-  return {open,back,reset,sync}
+  return {open,back,reset,sync,plotTrend:(chart,data,from,to,state)=>plot(chart,data,from,to,null,state)}
 })()

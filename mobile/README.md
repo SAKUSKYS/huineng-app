@@ -1,6 +1,6 @@
 # 汇能智能 Android 客户端
 
-0.16.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
+0.17.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
 
 ## 首次使用
 
@@ -10,6 +10,12 @@
 4. 再次启动时直接连接已绑定站点。退出登录会保留绑定。选择「切换站点」可改连其他站点，选择「解绑」并确认后移除本机记录。
 
 测点可按设备、质量和关键词筛选。「我的」可调整刷新周期。断线保留本次会话中最后一次成功读取的结果和时间，退出、切站或结束进程后不保留。
+
+## 虚拟测点
+
+「测点 → 虚拟测点」按名称、输入测点编号和网关搜索。手机点进详情后可返回原列表，平板宽屏左右分栏。详情显示公式版本、来源、采样和收帧时间。点击输入测点可查看对应的设备读数。
+
+目录需要 `devices.view`。已开放历史模块且具备 `analysis.view` 时，可查看近 5 分钟曲线，点选或拖动时间轴逐条核对，间断处不连线。公式和曲线由项目站计算，移动端只读。失联时仅在当前页面保留上次读取的值和时间，并标记失效。权限撤回、注销、切换站点后清除对应内容。
 
 ## 登录会话与告警免打扰
 
@@ -187,6 +193,7 @@
 | 采集质量 | `GET /api/history-quality`，可按 `date=YYYY-MM-DD` 查询 |
 | 测点统计 | `GET /api/history-statistics?point=in1.p&days=1&date=2026-12-01&hour=9`，仅单日可选小时 |
 | 单测点趋势 | `GET /api/history?point=in1.p&hours=1`，支持 1、6、24 小时 |
+| 虚拟测点目录和短趋势 | `GET /api/calculated-points`，历史查询带目录中已授权的 `?id=calc-…` |
 
 原生层只访问选定站点和白名单接口。设备列表按本次可见测点分组，曲线沿用项目历史数据，缺测段保留空白。调试样例中部分测点附有同一采样时刻向前的历史片段，未附历史的测点不能在样例中查曲线。
 
@@ -209,6 +216,7 @@ node mobile/test-alarm-log.mjs
 node mobile/test-workorders.mjs
 node mobile/test-inspections.mjs
 node mobile/test-duty.mjs
+node mobile/test-calculated.mjs
 node mobile/test-daily-report.mjs
 node mobile/test-watch.mjs
 node mobile/test-shift-energy.mjs
