@@ -11,6 +11,7 @@ final class StationPolicy {
     static final String LOGIN = SESSION + "/login";
     static final String LOGOUT = SESSION + "/logout";
     static final String PASSWORD = SESSION + "/password";
+    static final String DEVICES = SESSION + "/devices";
     static final String CONTROL = "/api/station-control";
     static final String SECURITY = "/api/operation-security";
 
@@ -71,6 +72,7 @@ final class StationPolicy {
             "/api/history\\?point=([A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)&hours=(?:(?:1|6)(?:&end=[1-9][0-9]{11,15})?|24|168(?:&resolution=5m)?)");
 
     static boolean allowed(String method, String path) {
+        if (DEVICES.equals(path)) return "GET".equals(method) || "POST".equals(method);
         if ("GET".equals(method)) {
             if (SESSION.equals(path) || "/api/telemetry".equals(path) || ALARMS.equals(path) || CONTROL.equals(path)) return true;
             if (path == null) return false;

@@ -4,7 +4,7 @@
 window.fieldKit = (() => {
   const tools = window.HuinengTools
   const native = window.HuinengNative
-  const titles = {scanner:'扫码查设备',code:'设备二维码',drafts:'巡检草稿',handover:'交接班',photos:'现场照片',sites:'我的站点'}
+  const titles = {scanner:'扫码查设备',code:'设备二维码',drafts:'巡检草稿',handover:'交接班',photos:'现场照片',sites:'我的站点',sessions:'登录会话'}
   let active, sequence = 0
   function current(v) { return active===v && v.epoch===epoch }
   function reset() {
@@ -17,6 +17,7 @@ window.fieldKit = (() => {
     const v=active
     if (!v) return false
     if (v.saving) return true
+    if (v.cancel) { v.cancel(); return true }
     if (v.dirty && !v.leave) {
       v.leave=true
       v.exit.textContent='放弃并返回'
@@ -35,6 +36,7 @@ window.fieldKit = (() => {
     if (active?.dirty || active?.saving || !feed || !session || !titles[kind]) return
     if (kind==='handover' && !window.workOrders.canRead()) return
     if (kind==='drafts' && !window.inspections.canRead()) return
+    if (kind==='sessions' && !canManageSessions()) return
     reset()
     const page=el('dialog','fk-page')
     page.id='fieldPanel'
@@ -59,7 +61,7 @@ window.fieldKit = (() => {
     page.oninput=()=>{ v.leave=false;exit.textContent='返回' }
     document.body.append(page)
     if (kind!=='scanner') page.showModal()
-    ;({scanner,code,drafts,handover,photos,sites})[kind](v)
+    ;({scanner,code,drafts,handover,photos,sites,sessions})[kind](v)
   }
   function sync() {
     if (active?.epoch!==epoch) { if (active) reset(); return }
@@ -111,6 +113,96 @@ window.fieldKit = (() => {
     draw()
     v.body.append(area,link('添加站点',()=>{ reset();leave() }))
     v.body.append(el('small','','切换后需通过目标站点验证。移除仅删除列表入口，解绑全部站点可清除本机记录。'))
+  }
+
+  function canManageSessions() {
+    const user=session?.user
+    return !sample && session?.mode==='authenticated' && !!user && !user.sso &&
+      !user.mustChangePassword && user.enabled!==false
+  }
+  function sessions(v) {
+    const list=el('div','fk-stack')
+    const bar=el('div','fk-line')
+    const refresh=link('刷新',()=>load(),'link')
+    bar.append(el('strong','grow',session.user.username),el('small','','本机时间'),refresh)
+    v.body.append(bar,list)
+    const timestamp=value=>Number.isSafeInteger(value) && value>0 && value<=8.64e15
+    function validRow(row) {
+      return typeof row?.id==='string' && /^[a-f0-9]{32}$/.test(row.id) && typeof row.current==='boolean' &&
+        ['web','android','unknown'].includes(row.client) &&
+        (row.version===null || typeof row.version==='string' && /^\d{1,9}(\.\d{1,9}){2}$/.test(row.version)) &&
+        (row.createdAt===null || timestamp(row.createdAt)) && (row.lastSeenAt===null || timestamp(row.lastSeenAt)) &&
+        timestamp(row.expiresAt)
+    }
+    function client(row) {
+      if (row.client==='web') return '网页端'
+      if (row.client!=='android') return '未知客户端'
+      return '安卓客户端'+(row.version?' '+row.version:'')
+    }
+    function detail(row) {
+      const card=el('div','group fk-session')
+      const head=el('div','fk-line')
+      head.append(el('strong','grow',client(row)))
+      if (row.current) head.append(el('small','ok','当前会话'))
+      else head.append(link('注销',()=>confirmRevoke(row),'urgent'))
+      card.append(head,fields([['登录时间',date(row.createdAt,true)],['最近活动',date(row.lastSeenAt,true)],
+        ['到期时间',date(row.expiresAt,true)]]))
+      return card
+    }
+    function confirmRevoke(row) {
+      if (v.cancel || v.saving || !current(v)) return
+      const top=v.body.scrollTop
+      const box=el('div','fk-block')
+      const cancel=link('取消',back,'link')
+      const actions=el('div','fk-line')
+      actions.append(cancel,link('确认注销',()=>load(row?{id:row.id}:{others:true}),'urgent'))
+      box.append(el('h3','',row?'注销这个会话？':'注销所有其他会话？'))
+      if (row) box.append(el('p','',client(row)+' · 最近活动 '+date(row.lastSeenAt,true)))
+      box.append(el('p','',row?'该会话将需要重新登录。':'除当前会话外，此账号在本站的所有会话都需要重新登录。'),actions)
+      v.hint('')
+      list.hidden=bar.hidden=true
+      v.body.append(box)
+      v.cancel=()=>{
+        v.cancel=null
+        box.remove()
+        list.hidden=bar.hidden=false
+        v.body.scrollTop=top
+      }
+      cancel.focus()
+    }
+    async function load(body) {
+      if (!current(v) || refresh.disabled || !canManageSessions()) return
+      v.cancel?.()
+      refresh.disabled=true
+      v.saving=!!body
+      v.hint('')
+      list.replaceChildren(el('p','fk-empty',body?'正在注销…':'正在读取…'))
+      const {status,data}=await station.request(origin,'session/devices',body)
+      if (!current(v)) return
+      refresh.disabled=v.saving=false
+      list.replaceChildren()
+      if (status===404 && body?.id) return v.hint('该会话已失效，请刷新核对。')
+      if (status===404 || status===405) return v.hint('本站暂不支持会话管理，请升级站点。')
+      if (status===403) return v.hint('当前账号无权管理会话，请核对登录状态。')
+      const rows=data.sessions
+      if (status!==200 || !timestamp(data.serverTime) || !Array.isArray(rows) ||
+          rows.some(r=>!validRow(r) || r.expiresAt<=data.serverTime) ||
+          rows.filter(r=>r.current).length!==1 || new Set(rows.map(r=>r.id)).size!==rows.length ||
+          (body && (!Number.isSafeInteger(data.revoked) || data.revoked<0)) ||
+          (body?.id && (data.revoked!==1 || rows.some(r=>r.id===body.id))) ||
+          (body?.others && rows.length!==1)) {
+        return v.hint(body?'注销结果未确认，请刷新核对。':'无法读取登录会话，请刷新重试。')
+      }
+      if (body) v.hint(data.revoked?'已注销 '+data.revoked+' 个会话。':'没有需要注销的会话。',true)
+      list.append(detail(rows.find(r=>r.current)))
+      const others=rows.filter(r=>!r.current)
+      if (!others.length) return list.append(el('p','fk-empty','没有其他登录会话'))
+      const header=el('div','fk-line')
+      header.append(el('h3','grow','其他会话 · '+others.length),link('注销所有其他会话',()=>confirmRevoke(),'urgent'))
+      list.append(header)
+      for (const row of others) list.append(detail(row))
+    }
+    load()
   }
 
   function deviceKey(points) {
@@ -455,6 +547,6 @@ window.fieldKit = (() => {
     }
     load()
   }
-  return {open,reset,back,sync,photo,scanned,canDraft,getDraft,removeDraft,saveDraft,
+  return {open,reset,back,sync,photo,scanned,canDraft,getDraft,removeDraft,saveDraft,canManageSessions,
     isBusy:()=>!!(active?.dirty || active?.saving)}
 })()

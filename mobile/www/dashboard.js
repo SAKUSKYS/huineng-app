@@ -541,6 +541,7 @@ function profile() {
   if (!sample) group.append(window.linkMonitor.summary())
   root.append(group)
   if (!sample) root.append(relation('accountSites','我的站点',()=>window.fieldKit.open('sites')))
+  if (window.fieldKit.canManageSessions()) root.append(relation('accountSessions','登录会话',()=>window.fieldKit.open('sessions')))
   if (window.fieldKit.canDraft()) root.append(relation('accountDrafts','巡检草稿',()=>window.fieldKit.open('drafts')))
   if (window.workOrders.canRead()) root.append(relation('accountHandover','交接班',()=>window.fieldKit.open('handover')))
   if (window.inspections.canRead()) root.append(relation('accountPatrol','设备巡检',()=>window.inspections.open()))

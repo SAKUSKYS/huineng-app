@@ -28,13 +28,22 @@ function station(writer) {
   const records = [record]
   const photos = new Map()
   const s = {plan,order,records,writes:[],reads:[],errors:[],offline:false}
-  s.request = ({origin,path,method,body})=>{
+  s.request = ({origin,path,method,body,id})=>{
     if (origin!==site) s.errors.push('Wrong station '+origin)
     if (method==='GET') s.reads.push(path)
     else s.writes.push({path,method,body})
     if (s.offline) return [0,{error:'连接中断'}]
+    if (path==='/api/session/devices') {
+      if (s.denied) return [s.denied,{}]
+      const before=s.sessions.length
+      if (method==='POST') s.sessions=s.sessions.filter(row=>row.current || (!body.others && body.id!==row.id))
+      return [200,{sessions:s.sessions,serverTime:now,revoked:before-s.sessions.length}]
+    }
     if (method==='GET') {
-      if (path==='/api/session') return [200,{mode:'authenticated',user:{username:actor,permissions}}]
+      if (path==='/api/session') {
+        s.loginId=id
+        return [200,{mode:'authenticated',user:{username:actor,permissions,sso:!!s.sso}}]
+      }
       if (path==='/api/telemetry') return [200,{...fixture.telemetry,timestamp:Date.now()}]
       if (path==='/api/alarms') return [200,fixture.alarms]
       if (path.startsWith('/api/history?')) return [403,{}]
@@ -130,6 +139,66 @@ async function run(browser,width,height,writer) {
       '#fieldPanel,#fieldPanel *,#sheet,#inspectionDetail,#ipForm,#ipForm *')].filter(el=>
       el.clientWidth && el.scrollWidth>el.clientWidth+1).map(el=>el.id || el.className || el.tagName))
     assert.deepEqual(overflow,[],width+'px '+label+' '+JSON.stringify(overflow))
+  }
+  async function sessions() {
+    const before=s.writes.length, now=Date.now()
+    s.sessions=['web','android','unknown'].map((client,i)=>({
+      id:String(i).repeat(32),current:i===1,client,version:i===1?'0.11.2':null,
+      createdAt:i===2?null:now,lastSeenAt:i===2?null:now,expiresAt:now+600000
+    }))
+    await tap('nav [data-tab=profile]')
+    s.denied=404
+    await tap('#accountSessions')
+    await panel.getByText(/暂不支持会话管理/).waitFor()
+    s.denied=403
+    await action('刷新').tap()
+    await panel.getByText(/无权管理会话/).waitFor()
+    s.denied=0
+    s.offline=true
+    await action('刷新').tap()
+    await panel.getByText(/无法读取登录会话/).waitFor()
+    s.offline=false
+    s.sessions[0].expiresAt=1
+    await action('刷新').tap()
+    await panel.getByText(/无法读取登录会话/).waitFor()
+    assert.equal(await action('注销').count(),0)
+    s.sessions[0].expiresAt=now+600000
+    await action('刷新').tap()
+    await panel.getByText('当前会话').waitFor()
+    const here=panel.locator('.fk-session').first()
+    assert.match(await here.innerText(),/安卓客户端 0.11.2/)
+    assert.equal(await here.locator('button').count(),0)
+    assert.equal(await action('注销').count(),2)
+    assert.doesNotMatch(await panel.innerText(),/[0-9a-f]{32}/)
+    await layout('sessions')
+    await action('注销').first().tap()
+    await layout('confirm session')
+    await back()
+    assert.equal(s.writes.length,before)
+    await action('注销').first().tap()
+    await action('确认注销').tap()
+    await panel.getByText('其他会话 · 1').waitFor()
+    await action('注销所有其他会话').tap()
+    await action('取消').tap()
+    assert.equal(s.writes.length,before+1)
+    await action('注销所有其他会话').tap()
+    await action('确认注销').tap()
+    await panel.getByText('没有其他登录会话').waitFor()
+    assert.deepEqual(s.writes.slice(before).map(x=>x.body),[{id:'0'.repeat(32)},{others:true}])
+    await page.evaluate(id=>window.onHuinengSessionExpired(id-1),s.loginId)
+    assert.ok(await panel.isVisible())
+    if (width===320) {
+      s.denied=401
+      await action('刷新').tap()
+    } else await page.evaluate(id=>window.onHuinengSessionExpired(id),s.loginId)
+    await $('#credentials').waitFor()
+    assert.equal(await panel.count(),0)
+    assert.equal(await $('#account').textContent(),'')
+    assert.equal(await $('#monitor').isVisible(),false)
+    s.sso=true
+    await page.reload()
+    await tap('nav [data-tab=profile]')
+    assert.equal(await $('#accountSessions').count(),0)
   }
   async function scanner() {
     await tap('nav [data-tab=devices]')
@@ -308,6 +377,8 @@ async function run(browser,width,height,writer) {
     assert.equal(await $('#ipForm').count(),0)
     assert.equal((await draftList()).length,1)
     assert.equal(s.writes.length,before,'changed plan was submitted')
+    await back()
+    await sessions()
   } finally {
     await page.close()
     assert.deepEqual(s.errors,[])
@@ -319,7 +390,7 @@ try {
   await run(browser,320,568,true)
   await run(browser,1158,772,true)
   await run(browser,390,844,false)
-  console.log('Field kit passed: QR scope, draft recovery, revision guards, photo confirmation and viewer permissions')
+  console.log('Field kit passed: QR scope, drafts, revision guards, photos, viewer permissions, sessions and revocation')
 } finally {
   await browser.close()
 }

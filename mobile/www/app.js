@@ -307,6 +307,11 @@ function entry(form = 'connection', message = '') {
   $('cancel').hidden = form === 'connection'
   window.scrollTo(0,0)
 }
+window.onHuinengUnauthorized = () => {
+  if (session?.mode !== 'authenticated') return
+  clear()
+  entry('credentials','登录已失效，请重新登录。')
+}
 async function leave(logout = false) {
   const signed = session && session.mode === 'authenticated'
   const request = signed && logout ? station.request(origin, 'session/logout', {}) : null

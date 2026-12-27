@@ -5,6 +5,7 @@ const station = (() => {
   const bridge = window.HuinengNative
   const debug = !!(bridge && bridge.isDebugBuild && bridge.isDebugBuild())
   let sequence = 0
+  let loginId = 0
   const pending = new Map()
 
   function parseOrigin(text) {
@@ -103,15 +104,23 @@ const station = (() => {
     if (!item) return
     clearTimeout(item.timeout)
     pending.delete(id)
+    if (item.auth && status === 200) loginId = data?.mode === 'authenticated' ? id : 0
+    // Even a request from a page that has since closed can invalidate this login.
+    if (status === 401) window.onHuinengSessionExpired(item.loginId)
     item.resolve({ status, data: data && typeof data === 'object' ? data : {} })
   }
   window.onHuinengResponse = receive
+  window.onHuinengSessionExpired = id => {
+    if (loginId && id === loginId) window.onHuinengUnauthorized()
+  }
 
   function request(origin, path, body) {
     const id = ++sequence
     return new Promise(resolve => {
       const timeout = setTimeout(() => receive(id, 0, { error: '连接超时，请检查网络。' }), 18000)
-      pending.set(id, { resolve, timeout })
+      const auth = ['session','session/login','session/password'].includes(path)
+      if (path === 'session/logout') loginId = 0
+      pending.set(id, { resolve, timeout, auth, loginId: auth ? 0 : loginId })
       try {
         bridge.request(JSON.stringify({ id, origin, path: '/api/' + path, method: body ? 'POST' : 'GET', body: body || null }))
       } catch (_) {
@@ -121,6 +130,7 @@ const station = (() => {
   }
 
   function reset() {
+    loginId = 0
     pending.forEach((_, id) => receive(id, 0, {}))
     if (bridge && bridge.clearSession) bridge.clearSession()
   }

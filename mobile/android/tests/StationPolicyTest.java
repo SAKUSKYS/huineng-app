@@ -17,6 +17,12 @@ public final class StationPolicyTest {
         expect(false, "POST", "/api/workorders/photos?id=WO-01");
         expect(true, "POST", "/api/handovers");
         expect(false, "GET", "/api/field-events?cursor=");
+        for (String method : new String[]{"GET", "POST"}) {
+            expect(true, method, "/api/session/devices");
+            expect(false, method, "/api/session/devices/");
+            expect(false, method, "/api/session/devices?id=1");
+        }
+        expect(false, "DELETE", "/api/session/devices");
         String longest = new String(new char[62]).replace('\0', 'x') + ".p";
         for (String point : new String[]{"in1.p", "hv-spare.thdu", "pv2.irr", "ess1.soc", "M_4.u_A", longest}) {
             for (int hours : new int[]{1, 6, 24, 168}) {

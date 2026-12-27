@@ -20,6 +20,12 @@
 .fk-body>* { flex-shrink:0 }
 .fk-page .grow { flex:1; min-width:0 }
 .fk-line { flex-wrap:wrap }
+.fk-page[data-kind=sessions] button { min-width:44px; justify-content:center }
+.fk-page[data-kind=sessions] .urgent { font-size:14px }
+.fk-page[data-kind=sessions] .fk-block .fk-line { justify-content:space-between }
+.fk-session { padding-bottom:8px }
+.fk-session .fk-line { min-height:48px }
+.fk-session .fields { min-height:34px; padding:6px 0; font-size:13px }
 .fk-line select { flex:1 1 100px; width:auto }
 .fk-siterow { padding:10px; text-align:left; width:100%; border-bottom:1px solid var(--rule) }
 .fk-siterow small { display:block }

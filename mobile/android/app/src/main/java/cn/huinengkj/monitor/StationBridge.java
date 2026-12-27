@@ -65,6 +65,14 @@ public final class StationBridge {
         cancelEvents();
     }
 
+    // Background work has no pending WebView request to receive a 401. Only dismiss
+    // the login which started this work, even if the UI handles the callback later.
+    private synchronized void backgroundUnauthorized(Session ticket) {
+        if (closed || active != ticket) return;
+        clearSession();
+        if (ticket.cookie != null) deliver.accept("window.onHuinengSessionExpired(" + ticket.loginId + ")");
+    }
+
     private void cancelEvents() {
         HttpURLConnection old = listener;
         if (old != null) {
@@ -182,9 +190,7 @@ public final class StationBridge {
                     if (ticket.cookie != null) conn.setRequestProperty("Cookie", ticket.cookie);
                     int status = conn.getResponseCode();
                     if (status == 401) {
-                        synchronized (this) {
-                            if (active == ticket) { active = null; stopAlerts(); }
-                        }
+                        backgroundUnauthorized(ticket);
                     } else if (status == 403 || status == 404 || status == 405) result = "";
                     else if (status == 200 && conn.getContentType() != null
                             && "application/json".equalsIgnoreCase(conn.getContentType().split(";", 2)[0].trim())) {
@@ -223,6 +229,9 @@ public final class StationBridge {
         final long expires;
         boolean changing;
         boolean verified;
+        long loginId;
+        boolean localAccount;
+        final Set<String> otherSessions = new HashSet<>();
         String favoritesKey;
         Set<String> visiblePoints;
         boolean simulation;
@@ -428,6 +437,10 @@ public final class StationBridge {
 
     private boolean mayAct(Session s, String path, JSONObject body) {
         if (!s.verified || s.favoritesKey == null || s.changing || s.pendingId >= 0) return false;
+        if (DEVICES.equals(path)) {
+            if (!s.localAccount || body == null || body.length() != 1 || s.otherSessions.isEmpty()) return false;
+            return Boolean.TRUE.equals(body.opt("others")) || s.otherSessions.contains(body.opt("id"));
+        }
         if (switchRoute(path)) {
             return body != null && s.visiblePoints != null && s.visiblePoints.contains(body.optString("pointId"))
                     && (s.controlDevices || preview(s)) && (!SECURITY.equals(path) || s.csrf != null);
@@ -484,6 +497,10 @@ public final class StationBridge {
             boolean orderPost = orderWrite(path) && "POST".equals(method);
             boolean planPost = inspectionWrite(path) && "POST".equals(method);
             boolean signedIn = previous.verified && previous.favoritesKey != null;
+            if (DEVICES.equals(path) && (!signedIn || !previous.localAccount)) {
+                reply(id, previous.cookie == null && !signedIn ? 401 : 403, error("仅支持已登录的本站账号。"));
+                return;
+            }
             boolean field = fieldRoute(path);
             boolean fieldPost = field && "POST".equals(method);
             if (field) {
@@ -512,7 +529,8 @@ public final class StationBridge {
                 return;
             }
             JSONObject body = req.optJSONObject("body");
-            boolean operation = alarmWrite(path) || orderPost || planPost || (switchRoute(path) && "POST".equals(method));
+            boolean devicePost = DEVICES.equals(path) && "POST".equals(method);
+            boolean operation = devicePost || alarmWrite(path) || orderPost || planPost || (switchRoute(path) && "POST".equals(method));
             if (operation && !mayAct(previous, path, body)) {
                 reply(id, 403, error("请核对操作权限和最新记录，或等待当前请求完成。"));
                 return;
@@ -522,7 +540,11 @@ public final class StationBridge {
                 return;
             }
             byte[] payload;
-            if (fieldPost) {
+            if (DEVICES.equals(path)) {
+                if (!devicePost && !req.isNull("body")) throw new IllegalArgumentException();
+                previous.otherSessions.clear();
+                payload = devicePost ? body.toString().getBytes(StandardCharsets.UTF_8) : null;
+            } else if (fieldPost) {
                 validateField(path, body);
                 payload = body.toString().getBytes(StandardCharsets.UTF_8);
             } else if (orderPost || planPost) {
@@ -731,6 +753,7 @@ public final class StationBridge {
         try {
             // A queued logout revokes only its captured token, even if the user switched sites.
             boolean logout = LOGOUT.equals(path);
+            boolean identity = SESSION.equals(path) || LOGIN.equals(path) || PASSWORD.equals(path);
             if (!logout && (active != ticket || (access != null && access != ticket.inspections))) {
                 fail(id, "站点或登录状态已变更。");
                 return;
@@ -762,6 +785,8 @@ public final class StationBridge {
             // An empty or HTML error page must never turn a denial into an offline response.
             if (status == 401) {
                 data = error(LOGIN.equals(path) ? "登录名或密码不正确。" : "会话已失效，请重新登录。");
+            } else if (DEVICES.equals(path) && status != 200) {
+                data = error("无法管理登录会话。");
             } else if (status == 403 && !switchRoute(path)) {
                 data = error("当前账号无权访问该功能。");
             } else if (rejectedFeed) {
@@ -779,7 +804,7 @@ public final class StationBridge {
             }
             Object csrf = data.remove("csrfToken");
             Session next = ticket;
-            if (status == 200 && path.startsWith(SESSION) && !LOGOUT.equals(path)) {
+            if (status == 200 && identity) {
                 String mode = data.getString("mode");
                 if ("authenticated".equals(mode)) {
                     if (!(csrf instanceof String) || !validToken((String) csrf)) throw new JSONException("csrf");
@@ -797,6 +822,11 @@ public final class StationBridge {
                 }
                 if (!logout) {
                     if (status == 401) {
+                        if (id < 0) {
+                            backgroundUnauthorized(ticket);
+                            answered = true;
+                            return;
+                        }
                         stopAlerts();
                         next = new Session(ticket.origin);
                     } else if (id < 0) {
@@ -806,9 +836,11 @@ public final class StationBridge {
                     } else if (rejectedFeed) {
                         next.visiblePoints = null;
                         next.simulation = next.model = false;
-                    } else if (status == 200 && path.startsWith(SESSION)) {
+                    } else if (status == 200 && identity) {
                         if (next != ticket) stopAlerts();
                         next.verified = true;
+                        next.loginId = id;
+                        next.otherSessions.clear();
                         next.favoritesKey = favoritesKey(next.origin, data);
                         next.manageAlarms = next.manageOrders = next.manageInspections = false;
                         next.viewOrders = next.viewAlarms = next.viewInspections = next.viewEnergy =
@@ -819,6 +851,8 @@ public final class StationBridge {
                         next.simulation = next.model = next.viewDevices = next.controlDevices = false;
                         next.alarmIds.clear();
                         JSONObject user = data.optJSONObject("user");
+                        next.localAccount = next.cookie != null && next.favoritesKey != null && user != null
+                                && !user.optBoolean("sso");
                         JSONArray permissions = user == null ? null : user.optJSONArray("permissions");
                         if (next.csrf != null && permissions != null) {
                             boolean here = currentStation(user);
@@ -843,6 +877,8 @@ public final class StationBridge {
                             else watch.session(next.favoritesKey, user, next.viewAlarms, next.viewOrders,
                                     next.viewInspections, next.expires);
                         }
+                    } else if (status == 200 && DEVICES.equals(path)) {
+                        rememberSessions(next, data);
                     } else if (status == 200 && TELEMETRY.equals(path) && next.favoritesKey != null) {
                         next.visiblePoints = visiblePoints(data.optJSONArray("points"));
                         next.simulation = next.visiblePoints != null && "simulation".equals(data.optString("source"));
@@ -896,7 +932,7 @@ public final class StationBridge {
                     if (payload == null && status != 401) notifyFeed(next, path, data, status);
                 }
                 if (ticket.pendingId == id && payload != null) ticket.pendingId = -1;
-                if (payload != null && path.startsWith(SESSION)) ticket.changing = false;
+                if (payload != null && (identity || logout)) ticket.changing = false;
                 answered = true;
                 reply(id, status, data);
                 return;
@@ -923,12 +959,32 @@ public final class StationBridge {
                 Arrays.fill(payload, (byte) 0);
                 synchronized (this) {
                     if (ticket.pendingId == id) ticket.pendingId = -1;
-                    if (path.startsWith(SESSION)) ticket.changing = false;
+                    if (LOGIN.equals(path) || PASSWORD.equals(path) || LOGOUT.equals(path)) ticket.changing = false;
                 }
             }
             if (conn != null) conn.disconnect();
         }
         fail(id, failure);
+    }
+
+    private static void rememberSessions(Session ticket, JSONObject data) throws JSONException {
+        JSONArray rows = data.getJSONArray("sessions");
+        Set<String> others = new HashSet<>();
+        String current = null;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONObject row = rows.getJSONObject(i);
+            String id = row.getString("id");
+            if (!(row.opt("id") instanceof String) || !id.matches("[a-f0-9]{32}") || !others.add(id)
+                    || !(row.opt("current") instanceof Boolean)) throw new JSONException("session");
+            if (row.getBoolean("current")) {
+                if (current != null) throw new JSONException("current");
+                current = id;
+            }
+        }
+        if (current == null) throw new JSONException("current");
+        others.remove(current);
+        ticket.otherSessions.clear();
+        ticket.otherSessions.addAll(others);
     }
 
     private static boolean validToken(String value) {

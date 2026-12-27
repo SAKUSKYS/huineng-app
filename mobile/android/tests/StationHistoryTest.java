@@ -115,6 +115,7 @@ public final class StationHistoryTest {
             int port = server.getAddress().getPort();
             JSONObject ack = new JSONObject().put("id", "simulation-1");
             send(port, 70, StationPolicy.SESSION); expect(70, 200);
+            send(port, 69, StationPolicy.DEVICES); expect(69, 403);
             send(port, 71, StationPolicy.ALARMS); expect(71, 200);
             send(port, 72, StationPolicy.ACK, ack); expect(72, 403);
             send(port, 73, "/api/telemetry"); expect(73, 200);
@@ -237,6 +238,7 @@ public final class StationHistoryTest {
             for (String name : new String[]{"viewer", "outside", "hidden", "sso", "no-alarms", "no-inspections"}) {
                 role.set(name);
                 openStation(port);
+                if ("sso".equals(name)) { send(port, 268, StationPolicy.DEVICES); expect(268, 403); }
                 boolean read = !"outside".equals(name) && !"hidden".equals(name);
                 send(port, 239, orders); expect(239, read ? 200 : 403);
                 boolean mayReadPlans = read && !"no-inspections".equals(name);
@@ -494,6 +496,55 @@ public final class StationHistoryTest {
         System.out.println("Isolated order and inspection photos, handover, recipient receipt and logout passed.");
     }
 
+    private void deviceChecks(int port, JSONObject credentials) throws Exception {
+        StationHistoryTest other = new StationHistoryTest();
+        AtomicInteger stopped = new AtomicInteger();
+        other.bridge.watch = new StationBridge.AlertSink() {
+            @Override public void accept(String key, JSONArray events) {}
+            @Override public boolean wants(String path, boolean background) { return StationPolicy.ALARMS.equals(path); }
+            @Override public void clear() { stopped.incrementAndGet(); }
+        };
+        try {
+            for (int i = 0; i < 2; i++) {
+                int login = 351 + i;
+                other.send(port, login, StationPolicy.LOGIN, credentials);
+                other.expect(login, 200);
+                other.send(port, 353, "/api/telemetry");
+                other.expect(353, 200);
+                check(other.bridge.setFavorites(FAVORITE), "missing initial access");
+                int baseline = stopped.get();
+                send(port, 354, StationPolicy.DEVICES);
+                JSONArray rows = expect(354, 200).getJSONArray("sessions");
+                check(rows.length() == 2 && rows.getJSONObject(0).getBoolean("current")
+                        && !rows.getJSONObject(1).getBoolean("current"), "session list");
+                String here = rows.getJSONObject(0).getString("id"), there = rows.getJSONObject(1).getString("id");
+                for (JSONObject denied : new JSONObject[]{
+                        new JSONObject().put("id", here), new JSONObject().put("id", "bad"),
+                        new JSONObject().put("others", "true"), new JSONObject().put("others", false),
+                        new JSONObject().put("id", there).put("others", true)}) {
+                    send(port, 355, StationPolicy.DEVICES, denied);
+                    expect(355, 403);
+                }
+                send(port, 356, StationPolicy.DEVICES, i == 0 ? new JSONObject().put("id", there)
+                        : new JSONObject().put("others", true));
+                JSONObject result = expect(356, 200);
+                check(result.getInt("revoked") == 1 && result.getJSONArray("sessions").length() == 1
+                        && result.getJSONArray("sessions").getJSONObject(0).getString("id").equals(here)
+                        && FAVORITE.equals(bridge.favorites()), "current login lost after revoke");
+                send(port, 357, StationPolicy.DEVICES, new JSONObject().put("id", there));
+                expect(357, 403);
+                if (i == 0) {
+                    CountDownLatch done = new CountDownLatch(1);
+                    other.bridge.pollAlarms(true, done::countDown);
+                    check(done.await(5, TimeUnit.SECONDS), "background poll did not finish");
+                } else other.bridge.waitEvents("", ignored -> {});
+                check(("window.onHuinengSessionExpired(" + login + ")").equals(other.callbacks.poll(5, TimeUnit.SECONDS))
+                        && stopped.get() > baseline && "[]".equals(other.bridge.favorites()), "revoked watch remained active");
+            }
+        } finally { other.bridge.close(); }
+        System.out.println("Session listing, remote sign-out, background polling and event listener 401 passed.");
+    }
+
     private void sessionChecks() throws Exception {
         // The runner passes one ephemeral fixture via stdin. Never accept account data in argv.
         String input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)).readLine();
@@ -510,6 +561,7 @@ public final class StationHistoryTest {
         check(expect(54, 200).getJSONArray("points").length() > 0, "empty authenticated feed");
         check(bridge.setFavorites(FAVORITE) && FAVORITE.equals(bridge.favorites()), "authenticated favorites");
         check(saved.size() == 1 && saved.containsValue(FAVORITE), "unexpected stored fields");
+        deviceChecks(port, fixture.getJSONObject("credentials"));
         send(port, 55, HISTORY + "1");
         check("in1.p".equals(expect(55, 200).getString("point")), "authenticated history failed");
         orderChecks(port, fixture.getString("alarmId"));
