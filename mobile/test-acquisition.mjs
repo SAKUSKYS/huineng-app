@@ -72,7 +72,11 @@ function quality(previous=false) {
       return {point:p.id,minutes,count:minutes.replaceAll('0','').length,backfillCount:minutes.split('2').length-1,
         stale:p.id==='in2.u'}
     })
-    return {...info(id),observedFrom:previous?null:start,connected:true,points:rows}
+    const peak=[start+minute*12+1000,start+minute*12+33529]
+    const second=[start+minute*100+100,start+minute*100+30100]
+    const intervals=previous ? null : {thresholdMs:30000,incomplete:[],byPoint:id==='east'
+      ? {'in1.p':{count:2,longest:peak,latest:[second,peak]}} : {}}
+    return {...info(id),observedFrom:previous?null:start,connected:true,points:rows,intervals}
   })
   return {start:previous?start-day:start,end:previous?start:end,generatedAt:at,channels}
 }
@@ -106,6 +110,7 @@ async function exercise(browser,w,h) {
       if (mode==='old') return [404,{}]
       if (mode==='expired') return [401,{}]
       if (mode==='invalid') data.channels[0].points[0].minutes='2'
+      if (mode==='invalid-interval') data.channels[0].intervals.byPoint['in1.p'].longest[1]=end
       if (mode==='late') return new Promise(resolve=>{release=()=>resolve([200,data])})
       return [200,data]
     }
@@ -138,6 +143,24 @@ async function exercise(browser,w,h) {
     assert.equal(await $('.aq-total strong').innerText(),'98.1%')
     assert.equal(await $('.aq-rows .aq-row').count(),2)
     assert.deepEqual(await issues(),[])
+    await $('.aq-tabs [data-filter=interval]').tap()
+    assert.equal(await $('.aq-row').count(),1)
+    await see('in1.p')
+    assert.equal(await $('.aq-interval-list button').count(),2)
+    await expectText('.aq-intervals','32.529 秒')
+    await $('.aq-interval-list button').last().tap()
+    await expectText('.as-inspect','01:40 · 无有效记录')
+    assert.equal(await $('.aq-track i[data-interval=true].selected').count(),1)
+    assert.equal(await $('.aq-interval-list [aria-pressed=true]').count(),1)
+    await $('.aq-interval-list button').first().tap()
+    await expectText('.as-inspect','00:12 · 无有效记录')
+    assert.equal(await $('.aq-track i.selected:nth-child(13)').count(),1)
+    assert.deepEqual(await issues(),[])
+    if (process.argv.includes('--capture')) {
+      await page.screenshot({path:'.qa/history-statistics/app-clock-'+w+'.png'})
+    }
+    await back()
+    await $('.aq-tabs [data-filter=all]').tap()
     await $('.aq-tools input').fill('IN1')
     assert.equal(await $('.aq-rows mark').innerText(),'in1')
     await see('in1.p')
@@ -202,7 +225,7 @@ async function exercise(browser,w,h) {
     await expectText('.aq-alert','保留')
     assert.match(await $('.aq-caption').innerText(),/缓存/)
     assert.ok(await $('.aq-title').isVisible())
-    for (const [type,label] of [['invalid','不匹配'],['old','暂未提供'],['forbidden','无本站']]) {
+    for (const [type,label] of [['invalid','不匹配'],['invalid-interval','不匹配'],['old','暂未提供'],['forbidden','无本站']]) {
       mode=type
       await clickRefresh()
       await expectText('.aq-alert',label)

@@ -49,6 +49,28 @@ window.acquisitionData = (() => {
     return runs
   }
 
+  function validateIntervals(intervals, points, start, end, now) {
+    if (intervals == null) return true
+    const {thresholdMs, byPoint, incomplete}=intervals
+    if (!Number.isSafeInteger(thresholdMs) || thresholdMs<=0 || !byPoint || typeof byPoint!=='object' ||
+        Array.isArray(byPoint) || !Array.isArray(incomplete)) return false
+    const ids=new Map(points.map(p=>[p.point,p]))
+    for (const id of incomplete) if (!ids.delete(id)) return false
+    return Object.entries(byPoint).every(([id,item])=>{
+      const p=ids.get(id)
+      if (!p || !item || !Number.isSafeInteger(item.count) || item.count<1 || item.count>p.count ||
+          !Array.isArray(item.latest) || item.latest.length!==Math.min(8,item.count)) return false
+      const valid=pair=>Array.isArray(pair) && pair.length===2 && pair.every(Number.isSafeInteger) &&
+        pair[0]>=now-7*day && pair[1]>=start && pair[1]<end && pair[1]-pair[0]>=thresholdMs
+      const peak=item.longest
+      if (!valid(peak)) return false
+      return item.latest.every((pair,i)=>valid(pair) && pair[1]-pair[0]<=peak[1]-peak[0] &&
+        (!i || pair[1]<=item.latest[i-1][0])) &&
+        (item.latest.some(pair=>pair[0]===peak[0] && pair[1]===peak[1]) ||
+          (item.count>8 && peak[1]<=item.latest[item.latest.length-1][0]))
+    })
+  }
+
   function readCoverage(d,date,points,defaultGateway) {
     if (!d || !validAt(d.generatedAt) || !Array.isArray(d.channels)) return null
     const today=start(ymd(d.generatedAt))
@@ -76,6 +98,11 @@ window.acquisitionData = (() => {
             p.count-p.backfillCount<valid-s.replay) return null
         for (let i=0;i<p.minutes.length;i++) if (p.minutes[i]!=='0') covered[i+offset]=1
         rows.push({...s,...p,meta:item.p,order:item.i,covered,minutes:('-'.repeat(offset)+p.minutes).padEnd(1440,'-')})
+      }
+      if (!validateIntervals(ch.intervals,ch.points,d.start,d.end,d.generatedAt)) return null
+      for (const row of rows) {
+        row.info=ch.intervals?.byPoint[row.point]
+        row.incomplete=ch.intervals?.incomplete.includes(row.point)
       }
       if (rows.length) channels.push({...ch,rows:rows.sort((a,b)=>a.order-b.order)})
     }

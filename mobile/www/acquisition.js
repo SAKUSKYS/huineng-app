@@ -195,10 +195,15 @@ window.acquisition = (() => {
       (!q || [r.meta.name,r.meta.device,r.point].some(s=>s?.toLowerCase().includes(q))))
     const groups={all:rows,gap:rows.filter(r=>r.missing),replay:rows.filter(r=>r.replay),stale:rows.filter(r=>r.stale)}
     const filters=[['all','全部'],['gap','缺测'],['replay','补传'],['stale','失效']]
+    if (v.ch.intervals) {
+      groups.interval=rows.filter(r=>r.info)
+      filters.push(['interval','长间隔'])
+    } else if (v.filter==='interval') v.filter='all'
     v.tabs.replaceChildren(...filters.map(([key,title])=>{
-      const b=button('',title+' '+groups[key].length,()=>{
-        if (v.filter!==key) { v.filter=key; filter(v,true) }
+      const b=button('','',()=>{
+        if (v.filter!==key) { v.filter=key; v.hour=null; v.span='hour'; filter(v,true) }
       })
+      b.append(el('span','',title),el('span','',groups[key].length))
       b.dataset.filter=key
       b.setAttribute('aria-pressed',v.filter===key)
       return b
@@ -232,6 +237,8 @@ window.acquisition = (() => {
         b.append(make('aq-name',title,name),make('aq-rate',el('b',row.missing?'aq-gap':'',row.rate),
           el('small',row.replay?'aq-warn':'',value)),icon('next'))
         if (row.stale) title.prepend(el('span','aq-stale','失效'))
+        if (row.info) title.append(el('span','aq-flag','长间隔 '+row.info.count))
+        if (row.incomplete) title.append(el('span','aq-flag','待核对'))
         v.list.append(b)
       }
       if (count<match.length) {
@@ -298,6 +305,35 @@ window.acquisition = (() => {
     return true
   }
 
+  function intervalSpan(t) {
+    if (t<minute) return t/1000+' 秒'
+    if (t<hour) return Math.floor(t/minute)+' 分 '+Math.floor(t/1000)%60+' 秒'
+    if (t<day) return Math.floor(t/hour)+' 小时 '+Math.floor(t/minute)%60+' 分'
+    return Math.floor(t/day)+' 天 '+Math.floor(t/hour)%24+' 小时'
+  }
+
+  function intervalList(v,row,hourView) {
+    const box=make('aq-intervals')
+    if (row.incomplete) box.append(el('small','aq-warn','采样间隔明细待核对，请刷新。'))
+    if (!row.info) return box
+    const {longest,latest,count}=row.info
+    const stamp=t=>(t<v.report.start ? ymd(t).slice(5)+' ' : '')+time(t,true)
+    const threshold=v.ch.intervals.thresholdMs/1000
+    box.append(make('aq-interval-title',el('strong','','长间隔 '+count+' 次'),
+      el('small','','≥ '+threshold+' 秒'+(count>8?' · 最长及最近 8 次':''))))
+    const list=make('aq-interval-list')
+    for (const [before,after] of [longest,...latest.filter(pair=>pair[1]!==longest[1])]) {
+      const i=Math.floor((after-v.report.start)/minute)
+      const b=button('','',()=>hourView(Math.floor(i/60),true,i))
+      b.dataset.minute=i
+      b.append(el('span','',stamp(before)+' → '+stamp(after)),
+        el('b','',(after===longest[1]?'最长 ':'')+intervalSpan(after-before)),icon('next'))
+      list.append(b)
+    }
+    box.append(list)
+    return box
+  }
+
   function paintDetail(v,row) {
     if (!wide.matches && !v.detailOpen) { v.detail.replaceChildren(); return }
     const {detail,report}=v
@@ -329,9 +365,11 @@ window.acquisition = (() => {
     const stats=make('aq-stats')
     const maxHour=Math.min(23,Math.floor((report.generatedAt-report.start)/hour))
     const last=runs[runs.length-1]
-    const initial=last ? Math.floor((last.end-1)/60) : maxHour
+    const peak=row.info && Math.floor((row.info.longest[1]-report.start)/hour)
+    const initial=peak!=null && (v.filter==='interval' || !last) ? peak : last ? Math.floor((last.end-1)/60) : maxHour
     const head=make('aq-subhead',el('h3','','分钟分布'),legend)
-    const timeline=make('aq-timeline',head,hours,track,caption,issues)
+    const intervals=intervalList(v,row,hourView)
+    const timeline=make('aq-timeline',head,hours,track,caption,intervals,issues)
     detail.replaceChildren(top,metrics,timeline,stats)
     function hourView(h,click,focus) {
       if (click) { v.hour=h; v.span='hour' }
@@ -342,6 +380,12 @@ window.acquisition = (() => {
         cell.dataset.state=m
         return cell
       })
+      const pairs=intervals.querySelectorAll('button')
+      for (const b of pairs) {
+        const i=Number(b.dataset.minute)-60*h
+        if (values[i]) values[i].dataset.interval='true'
+        b.setAttribute('aria-pressed','false')
+      }
       track.replaceChildren(...values)
       track.onclick=e=>{
         const rect=track.getBoundingClientRect()
@@ -353,6 +397,7 @@ window.acquisition = (() => {
         const i=Math.floor((ms-report.start)/minute)-60*h
         track.querySelector('.selected')?.classList.remove('selected')
         if (v.span==='hour' && values[i]) values[i].classList.add('selected')
+        for (const b of pairs) b.setAttribute('aria-pressed',v.span==='hour' && Number(b.dataset.minute)===60*h+i)
       }
       const s=summarize(part)
       track.setAttribute('aria-label',pad(h)+' 时，缺测 '+s.missing+' 分钟，含补传 '+s.replay+' 分钟')

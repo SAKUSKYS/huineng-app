@@ -26,8 +26,8 @@
 .aq-total,.aq-range { flex-direction:column; align-items:flex-start }
 .aq-total strong { font-size:26px; line-height:1.15; letter-spacing:-.03em }
 .aq-range { align-items:flex-end; gap:3px }
-.aq-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); border-block:1px solid var(--aq-line) }
-.aq-tabs button { justify-content:center; min-height:42px; color:var(--muted); font-size:13px; white-space:nowrap }
+.aq-tabs { grid-auto-flow:column; grid-auto-columns:minmax(0,1fr); border-block:1px solid var(--aq-line) }
+.aq-tabs button { flex-direction:column; justify-content:center; min-height:46px; line-height:1.35; padding-inline:0; color:var(--muted); font-size:13px; white-space:nowrap }
 .aq-tabs button[aria-pressed=true] { color:var(--accent); box-shadow:inset 0 -2px currentColor; font-weight:600 }
 .aq-tools { gap:6px; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); margin-block:10px 4px }
 #coveragePanel .aq-tools :is(input,select) { font-size:13px; height:42px; padding-left:10px }
@@ -63,6 +63,17 @@
 .aq-hours button[aria-pressed=true] { background:#244b72; box-shadow:inset 0 0 0 1.5px var(--accent) }
 .aq-hours button:disabled { opacity:.45 }
 .aq-track { grid-template-columns:repeat(60,minmax(0,1fr)); gap:1px; margin-top:2px; align-items:center; width:100%; min-height:34px; margin-bottom:-6px }
+.aq-flag { margin-left:6px; font-size:11px; font-weight:500; color:var(--alarm); white-space:nowrap }
+.aq-intervals:not(:empty) { border-top:1px solid var(--rule); margin-top:8px; padding:8px 0 2px }
+.aq-interval-title,.aq-interval-list button { display:flex; flex-wrap:wrap; align-items:center; gap:4px; font-size:13px }
+.aq-interval-title { justify-content:space-between }
+.aq-interval-title small { font-size:12px }
+.aq-interval-list { max-height:134px; overflow:auto; scrollbar-width:thin }
+.aq-interval-list button { width:100%; text-align:left; min-height:42px; padding-inline:4px; color:var(--accent); font-variant-numeric:tabular-nums }
+.aq-interval-list button b { margin-left:auto; font-size:12px; font-weight:550; color:var(--ink) }
+.aq-interval-list svg { height:14px; width:14px }
+.aq-interval-list button[aria-pressed=true] { background:#192e46; box-shadow:inset 2px 0 var(--accent) }
+.aq-track i[data-interval=true] { border-top:5px solid var(--alarm) }
 .aq-track i.selected { outline:1.5px solid var(--ink); outline-offset:1px; z-index:1 }
 .aq-track i { background:var(--status); height:16px }
 .aq-axis { margin-top:4px }
