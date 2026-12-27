@@ -53,6 +53,13 @@
   gap:8px; min-height:90px; background:var(--field); border-radius:12px; font-size:14px;
 }
 .fk-methods svg { width:26px; height:26px; color:var(--accent) }
+.fk-methods button { min-width:0; padding-inline:2px }
+.fk-page[data-kind=assets] .fk-block { gap:4px }
+.fk-page[data-kind=assets] .fields { padding:7px 0; min-height:36px; font-size:14px }
+.fk-page[data-kind=assets] .fields span:first-child { flex:none }
+.fk-page[data-kind=assets] .fields span:last-child { min-width:0; overflow-wrap:anywhere }
+.fk-page[data-kind=assets] .fk-line { justify-content:space-between; gap:6px }
+.fk-page[data-kind=assets] .fk-line button { min-height:44px }
 .fk-methods button:active { background:#284569 }
 .fk-manual input { flex:1; font-family:inherit }
 .fk-manual button { height:48px; font-size:14px }

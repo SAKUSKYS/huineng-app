@@ -870,6 +870,7 @@ $('device').onchange = $('quality').onchange = $('level').onchange = $('status')
 for (const b of $('watchTools').children) b.onclick = ()=>window.watchDesk.open(b.dataset.watch)
 $('dailyReportOpen').onclick = ()=>window.dailyReport.open()
 $('shiftReport').onclick = ()=>window.shiftEnergy.open()
+if (window.fieldKit.nfc) $('scanDevice').lastChild.textContent='识别'
 $('scanDevice').onclick = ()=>window.fieldKit.open('scanner')
 $('dutyHome').onclick = ()=>window.duty.open('queue')
 $('calculatedOpen').onclick = ()=>window.calculated.open()

@@ -4,11 +4,13 @@
 window.fieldKit = (() => {
   const tools = window.HuinengTools
   const native = window.HuinengNative
-  const titles = {scanner:'扫码查设备',code:'设备二维码',drafts:'巡检草稿',handover:'交接班',photos:'现场照片',sites:'我的站点',sessions:'登录会话'}
+  const nfc=!!(tools?.hasNfc?.() && tools.readTag)
+  const titles = {scanner:nfc?'识别设备':'扫码查设备',assets:'设备档案',code:'设备二维码',drafts:'巡检草稿',handover:'交接班',photos:'现场照片',sites:'我的站点',sessions:'登录会话'}
   let active, sequence = 0
   function current(v) { return active===v && v.epoch===epoch }
   function reset() {
     if (!active) return
+    active.cleanup?.()
     active.page.close()
     active.page.remove()
     active = null
@@ -61,7 +63,7 @@ window.fieldKit = (() => {
     page.oninput=()=>{ v.leave=false;exit.textContent='返回' }
     document.body.append(page)
     if (kind!=='scanner') page.showModal()
-    ;({scanner,code,drafts,handover,photos,sites,sessions})[kind](v)
+    ;({scanner,assets,code,drafts,handover,photos,sites,sessions})[kind](v)
   }
   function sync() {
     if (active?.epoch!==epoch) { if (active) reset(); return }
@@ -210,6 +212,59 @@ window.fieldKit = (() => {
     const ids=new Set(points.map(p=>p.id.split('.')[0]))
     return ids.size===1 ? [...ids][0] : ''
   }
+  function assets(v) {
+    const points=()=>deviceRows().get(v.id)||[]
+    const key=deviceKey(points())
+    const matches=()=>sitePermission('devices.view') && !!key && deviceKey(points())===key
+    if (!matches()) return v.hint('暂无关联设备编码。')
+    const status=el('section','fk-block')
+    const list=el('div','fk-stack')
+    const actions=el('div','fk-line')
+    const refresh=link('刷新档案',load,'link')
+    actions.append(link('设备实况',reset))
+    if (sitePermission('alarms.view','inspections.view','workorders.view')) {
+      actions.append(link('运维履历',()=>{reset();window.duty.open('journal',v.id)},'link'))
+    }
+    actions.append(refresh)
+    v.body.append(status,actions,list)
+    v.sync=()=>{
+      if (!matches()) return reset()
+      const rows=points()
+      const state=statusFor(rows)
+      const gatewayIds=new Set(rows.map(p=>p.gatewayId || channelFor(p,gateway()).gatewayId).filter(Boolean))
+      const time=rows.reduce((latest,p)=>Math.max(latest,reading(p).time || 0),0)
+      status.replaceChildren(el('h3','',v.id+' · '+key),el('strong',state.cls,state.label+' · '+state.count+'/'+rows.length+' 有效'),
+        fields([['采集网关',[...gatewayIds].join('、')],['最近采样',date(time,true)]]))
+    }
+    async function load() {
+      if (!matches() || refresh.disabled) return
+      refresh.disabled=true
+      list.replaceChildren(el('small','','读取中…'))
+      const data=await read(v,'assets')
+      if (!current(v) || !matches()) return
+      refresh.disabled=false
+      list.replaceChildren()
+      if (!data) return
+      const device=Array.isArray(data.devices) && data.devices.find(d=>d?.id===key)
+      if (!Array.isArray(data.assets) || !Array.isArray(data.areas) || device?.name!==v.id)
+        return v.hint('设备目录未匹配，请刷新档案。')
+      v.hint('')
+      const statuses={active:'在用',maintenance:'检修',spare:'备用',retired:'退役'}
+      const rows=data.assets.filter(r=>r?.deviceId===key && r.siteId==='@current-station')
+      if (!rows.length) list.append(el('p','fk-empty','暂无关联资产'))
+      for (const r of rows) {
+        const block=el('section','fk-block')
+        const area=data.areas.find(area=>area?.id===(r.areaId || device.areaId))
+        block.append(el('h3','',r.name),fields([['资产编号',r.code],['状态',statuses[r.status] || '—'],
+          ['资产分类',r.category],['所在区域',area?.name],['责任人',r.owner],['投运日期',r.commissionedOn],
+          ['质保截止',r.warrantyUntil],['档案更新',date(Date.parse(r.updatedAt),true)]]))
+        if (r.notes) block.append(el('p','',r.notes))
+        list.append(block)
+      }
+    }
+    v.sync()
+    load()
+  }
   function code(v) {
     const key=deviceKey(deviceRows().get(v.id)||[])
     if (!key || !tools?.deviceCode) return v.hint('没有唯一的设备编码。')
@@ -221,7 +276,7 @@ window.fieldKit = (() => {
     img.alt=v.id+' · '+key
     v.body.append(img,el('h3','fk-center',v.id+' · '+key),el('small','fk-center',origin))
   }
-  function locate(v,text) {
+  function locate(v,text,fromTag=false) {
     if (!current(v)) return
     let key=text.trim()
     if (key.startsWith('{')) {
@@ -231,19 +286,21 @@ window.fieldKit = (() => {
             Object.keys(item).sort().join(',')!=='code,origin,type,version') throw Error()
         if (item.origin!==origin) return v.hint('该设备属于其他站点。')
         key=item.code
-      } catch { return v.hint('请扫描设备二维码。') }
+      } catch { return v.hint(fromTag?'设备标签格式无效。':'请扫描设备二维码。') }
     }
     if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) return v.hint('设备编码无效。')
     const rows=[...deviceRows()].filter(([,list])=>deviceKey(list)===key)
     if (rows.length!==1) return v.hint('当前站点未找到唯一可见的设备。')
     reset()
     openSheet('device',rows[0][0])
+    if (sitePermission('devices.view')) open('assets',rows[0][0])
   }
   function scanner(v) {
     const input=el('input')
     input.placeholder='设备编码'
     input.maxLength=64
     const scan=album=>{
+      v.cleanup?.()
       try { v.reading=true;station.scan(album) }
       catch { scanned('','当前设备不支持扫码。') }
     }
@@ -260,11 +317,38 @@ window.fieldKit = (() => {
     camera.prepend(icon('scan'))
     album.prepend(icon('image'))
     methods.append(camera,album)
+    if (nfc) {
+      const reader=link('',()=>{
+        if (v.tagToken) { v.cleanup();v.hint('');return }
+        v.tagToken=++sequence
+        v.hint('请靠近设备 NFC 标签',true)
+        caption.textContent='取消读取'
+        tools.readTag(v.tagToken)
+      })
+      const caption=el('span','','NFC 识别')
+      const symbol=icon('network')
+      reader.append(symbol,caption)
+      methods.append(reader)
+      v.cleanup=()=>{
+        if (v.tagToken) tools.readTag(0)
+        v.tagToken=null
+        caption.textContent='NFC 识别'
+      }
+    }
     const manual=el('div','fk-manual')
     manual.append(input,link('按编码定位',()=>locate(v,input.value)))
     v.codeInput=input
     v.body.append(methods,manual)
-    scan(false)
+    if (nfc) v.page.showModal()
+    else scan(false)
+  }
+  function tag(token,text,error) {
+    const v=active
+    if (!v || !current(v) || !v.tagToken || token!==v.tagToken || v.kind!=='scanner') return
+    v.cleanup()
+    if (error) return v.hint(error)
+    if (typeof text!=='string' || text.length>1024 || !text.trim().startsWith('{')) return v.hint('设备标签格式无效。')
+    locate(v,text,true)
   }
   function scanned(text,error,manual) {
     const v=active
@@ -612,6 +696,6 @@ window.fieldKit = (() => {
     }
     load()
   }
-  return {open,reset,back,sync,photo,scanned,canDraft,getDraft,removeDraft,saveDraft,releaseDraft,draftCount,canManageSessions,
+  return {open,reset,back,sync,photo,tag,scanned,nfc,canDraft,getDraft,removeDraft,saveDraft,releaseDraft,draftCount,canManageSessions,
     isBusy:()=>!!(active?.dirty || active?.saving)}
 })()

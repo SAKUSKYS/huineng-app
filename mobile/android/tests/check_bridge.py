@@ -56,9 +56,12 @@ def check(live):
                         SRC / "StationPolicy.java", SRC / "StationBridge.java", SRC / "SwitchRequest.java",
                         SRC / "AlarmTasks.java", SRC / "WidgetSnapshot.java", TESTS / "NotificationDataTest.java",
                         SRC / "InspectionAccess.java", SRC / "AlarmDelta.java", SRC / "AlarmReminders.java",
+                        SRC / "DeviceTagReader.java", TESTS / "DeviceTagTest.java",
                         TESTS / "AlarmDeltaTest.java",
                         TESTS / "host/android/os/SystemClock.java",
                         TESTS / "StationPolicyTest.java", TESTS / "StationHistoryTest.java"], check=True)
+        subprocess.run([java_tool("java"), "-cp", os.pathsep.join([str(classes), str(jar)]),
+                        "cn.huinengkj.monitor.DeviceTagTest"], check=True)
         subprocess.run([java_tool("java"), "-cp", os.pathsep.join([str(classes), str(jar)]),
                         "cn.huinengkj.monitor.AlarmDeltaTest"], check=True)
         subprocess.run([java_tool("java"), "-cp", os.pathsep.join([str(classes), str(jar)]),

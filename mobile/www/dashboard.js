@@ -371,6 +371,9 @@ function detailDevice(panel,name) {
     summary.append(camera)
   }
   window.switchPanel.link(summary,rows)
+  if (sitePermission('devices.view')) {
+    summary.append(relation('deviceAssets','设备档案',()=>window.fieldKit.open('assets',name)))
+  }
   if (!sample && window.HuinengTools?.deviceCode) {
     summary.append(relation('deviceTag','设备二维码',()=>window.fieldKit.open('code',name)))
   }

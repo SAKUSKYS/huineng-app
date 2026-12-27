@@ -39,11 +39,13 @@ final class FieldTools {
     private static final int JPEG_LIMIT = 256 * 1024;
     private final Activity activity;
     private final WebView web;
+    private final DeviceTagReader nfc;
     private int pending;
     private volatile boolean destroyed;
     FieldTools(Activity activity, WebView web) {
         this.activity = activity;
         this.web = web;
+        this.nfc = new DeviceTagReader(activity, web);
         // Remove any temporary capture left by an interrupted older build.
         new File(activity.getCacheDir(), "field-capture.jpg").delete();
     }
@@ -67,6 +69,10 @@ final class FieldTools {
             }
         });
     }
+
+    @JavascriptInterface public boolean hasNfc() { return nfc.supported(); }
+    @JavascriptInterface public void readTag(int token) { nfc.request(token); }
+    void pause() { nfc.pause(); }
 
     @JavascriptInterface public void printReport() {
         activity.runOnUiThread(() -> {
@@ -199,5 +205,6 @@ final class FieldTools {
     }
     void close() {
         destroyed = true;
+        nfc.close();
     }
 }

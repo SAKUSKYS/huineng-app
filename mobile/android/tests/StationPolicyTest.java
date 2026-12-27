@@ -110,7 +110,9 @@ public final class StationPolicyTest {
             expect(false, "GET", StationPolicy.CAPTURES + query);
         expect(false, "GET", StationPolicy.CAPTURE + "simulation-01");
         String calculated = "calc-" + "f".repeat(32);
-        for (String path : new String[]{StationPolicy.CALCULATED, StationPolicy.CALCULATED_DETAIL + calculated}) {
+        expect(false, "GET", StationPolicy.ASSETS+"?id=outside");
+        expect(false, "PUT", StationPolicy.ASSETS);
+        for (String path : new String[]{StationPolicy.ASSETS, StationPolicy.CALCULATED, StationPolicy.CALCULATED_DETAIL + calculated}) {
             expect(true, "GET", path);
             expect(false, "POST", path);
         }

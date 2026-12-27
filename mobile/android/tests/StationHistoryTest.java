@@ -192,7 +192,11 @@ public final class StationHistoryTest {
             } else if (path.equals("/api/telemetry")) response = "{\"source\":\"simulation\",\"points\":[]}";
             else if (path.equals(StationPolicy.ALARMS)) response = "{\"events\":[{\"id\":\"simulation-1\","
                     + "\"pointId\":\"in1.ia\"},{\"id\":\"simulation-2\",\"pointId\":null}]}";
-            else if (path.equals(StationPolicy.CALCULATED)) {
+            else if (path.equals(StationPolicy.ASSETS)) {
+                check("GET".equals(exchange.getRequestMethod()) && exchange.getRequestHeaders().getFirst("X-Role") == null,
+                        "asset directory must be read-only");
+                response = "{\"assets\":[],\"devices\":[],\"areas\":[]}";
+            } else if (path.equals(StationPolicy.CALCULATED)) {
                 check("GET".equals(exchange.getRequestMethod()) && exchange.getRequestHeaders().getFirst("X-Role") == null,
                         "calculated points must be read-only");
                 response = exchange.getRequestURI().getQuery() == null
@@ -324,6 +328,8 @@ public final class StationHistoryTest {
                 send(port, 547, StationPolicy.CALCULATED);
                 expect(547, "viewer".equals(name) || "sso".equals(name) ? 200 : 403);
                 send(port, 548, calculated); expect(548, "sso".equals(name) ? 200 : 403);
+                send(port, 549, StationPolicy.ASSETS);
+                expect(549, "viewer".equals(name) || "sso".equals(name) ? 200 : 403);
                 if ("sso".equals(name)) { send(port, 268, StationPolicy.DEVICES); expect(268, 403); }
                 boolean read = !"outside".equals(name) && !"hidden".equals(name);
                 send(port, 239, orders); expect(239, read ? 200 : 403);

@@ -248,7 +248,7 @@ public final class StationBridge {
         final Set<String> alarmIds = new HashSet<>();
         final Set<String> pointAlarmIds = new HashSet<>();
         final Set<String> archivedAlarmIds = new HashSet<>();
-        boolean viewCalculated;
+        boolean viewDirectory;
         final Set<String> calculatedIds = new HashSet<>();
         long calculatedRequest = -1;
         long directoryRequest = -1;
@@ -570,10 +570,14 @@ public final class StationBridge {
                 }
                 if (alarm == null) previous.directoryRequest = id;
             }
+            if (ASSETS.equals(path) && !(signedIn && previous.viewDirectory)) {
+                reply(id, 403, error("无权查看本站设备档案。"));
+                return;
+            }
             if (path.startsWith(CALCULATED)) {
                 if (!req.isNull("body")) throw new IllegalArgumentException();
                 boolean list = CALCULATED.equals(path);
-                if (!signedIn || !previous.viewCalculated || (!list && (!previous.viewAnalysis ||
+                if (!signedIn || !previous.viewDirectory || (!list && (!previous.viewAnalysis ||
                         !previous.calculatedIds.contains(path.substring(CALCULATED_DETAIL.length()))))) {
                     reply(id, 403, error("请核对测点与分析权限，刷新本站虚拟测点。"));
                     return;
@@ -967,7 +971,7 @@ public final class StationBridge {
                         next.manageAlarms = next.manageOrders = next.manageInspections = false;
                         next.calculatedIds.clear();
                         next.calculatedRequest = -1;
-                        next.viewCalculated = next.viewOrders = next.viewAlarms = next.viewInspections = next.viewEnergy = next.viewAnalysis =
+                        next.viewDirectory = next.viewOrders = next.viewAlarms = next.viewInspections = next.viewEnergy = next.viewAnalysis =
                                 "demo".equals(data.optString("mode"));
                         next.inspections = new InspectionAccess();
                         next.orderDevices.clear();
@@ -990,7 +994,7 @@ public final class StationBridge {
                                 String permission = permissions.optString(i);
                                 if ("monitor.view".equals(permission)) next.viewMonitor = here;
                                 if ("analysis.view".equals(permission)) next.viewAnalysis = here;
-                                if ("devices.view".equals(permission)) next.viewCalculated = here;
+                                if ("devices.view".equals(permission)) next.viewDirectory = here;
                                 if ("workorders.view".equals(permission)) next.viewOrders = here;
                                 if ("inspections.view".equals(permission)) next.viewInspections = here;
                                 if ("analysis.view".equals(permission) || "monitor.view".equals(permission)

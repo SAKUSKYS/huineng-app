@@ -15,8 +15,9 @@ const note = '风扇异响，需复核'
 const plans = '/api/inspections', visits = '/api/inspection-records', orders = '/api/workorders'
 const photoPath = id=>(id.startsWith('IR-')?visits:orders)+'/photos'
 
-function station(writer) {
+function station(writer,nfc) {
   const permissions = ['alarms.view','monitor.view','inspections.view','workorders.view']
+  if (nfc && writer) permissions.push('devices.view')
   if (writer) permissions.push('inspections.manage','workorders.manage')
   const now = Date.now()
   const plan = {id:'IP-000001',name:'进线例检',device,checklist:'柜门闭锁\n散热风扇',intervalDays:1,
@@ -46,6 +47,13 @@ function station(writer) {
       }
       if (path==='/api/telemetry') return [200,{...fixture.telemetry,timestamp:Date.now()}]
       if (path==='/api/alarms') return [200,fixture.alarms]
+      if (path==='/api/assets' && nfc && writer) {
+        if (s.denied) return [s.denied,{}]
+        const entry={siteId:'@current-station',code:'ZZ-107',name:'配电开关柜',category:'电气',areaId:'low',deviceId:'in1',
+          notes:'低压进线',owner:actor,commissionedOn:'2024-06-01',warrantyUntil:'2027-06-30',status:'active'}
+        return [200,{devices:[{id:'in1',name:device}],areas:[{id:'low',name:'低压配电区'}],
+          assets:[entry,{...entry,name:'其他站点',siteId:'other'},{...entry,name:'其他回路',deviceId:'out1'}]}]
+      }
       if (path.startsWith('/api/history?')) return [403,{}]
       if (path===plans && s.revoked) return [403,{}]
       if (path===plans) return [200,{plans:[plan],devices:[device],supportsSignature:!!s.ink}]
@@ -89,11 +97,11 @@ function station(writer) {
   return s
 }
 
-async function run(browser,width,height,writer) {
+async function run(browser,width,height,writer,nfc=false) {
   const page = await browser.newPage({viewport:{width,height},hasTouch:true,isMobile:true,
     reducedMotion:'reduce',timezoneId:'Asia/Shanghai',serviceWorkers:'block'})
   page.setDefaultTimeout(5000)
-  const s = station(writer)
+  const s = station(writer,nfc)
   page.on('pageerror',error=>s.errors.push(error.message))
   await page.route('**/*',route=>{
     const url = route.request().url(), file = url.slice(base.length)
@@ -104,8 +112,8 @@ async function run(browser,width,height,writer) {
     return route.abort()
   })
   await page.exposeFunction('stationRequest',s.request)
-  await page.addInitScript(origin=>{
-    const mock = window.mockKit = {scans:[],photos:[],preferences:new Map()}
+  await page.addInitScript(({origin,nfc})=>{
+    const mock = window.mockKit = {scans:[],photos:[],tags:[],preferences:new Map()}
     const pixel = document.createElement('canvas')
     pixel.width = 768
     pixel.height = 512
@@ -128,10 +136,12 @@ async function run(browser,width,height,writer) {
       }
     }
     window.HuinengTools = {
+      hasNfc:()=>nfc,
+      readTag:token=>mock.tags.push(token),
       deviceCode(text) { mock.code=JSON.parse(text); return pixel.toDataURL('image/png').split(',')[1] },
       photo(token,album) { mock.photos.push({token,album}) }
     }
-  },site)
+  },{origin:site,nfc})
   const $ = selector=>page.locator(selector)
   const tap = selector=>$(selector).tap()
   const back = ()=>page.evaluate(()=>window.onHuinengBack())
@@ -248,6 +258,57 @@ async function run(browser,width,height,writer) {
     assert.equal(await page.evaluate(()=>selected.id),device)
     assert.equal(s.reads.filter(p=>p==='/api/session').length,1)
     await tap('#close')
+  }
+  async function deviceTag() {
+    const tag={type:'huineng-device',version:1,origin:site,code:'in1'}
+    const start=async()=>{
+      await action('NFC 识别').tap()
+      return page.evaluate(()=>window.mockKit.tags.at(-1))
+    }
+    const deliver=async(token,data=tag)=>page.evaluate(([token,data])=>window.fieldKit.tag(token,
+      typeof data==='string'?data:JSON.stringify(data),''),[token,data])
+    await tap('nav [data-tab=devices]')
+    await tap('#scanDevice')
+    await layout('NFC reader')
+    const first=await start()
+    await action('取消读取').tap()
+    await deliver(first)
+    assert.equal(await $('#deviceTag').count(),0)
+    await deliver(await start(),'in1')
+    await panel.getByText(/格式无效/).waitFor()
+    await deliver(await start(),{...tag,origin:'https://another.example'})
+    await panel.getByText(/其他站点/).waitFor()
+    await deliver(await start(),{...tag,code:'outside'})
+    await panel.getByText(/未找到/).waitFor()
+    const closed=await start()
+    await back()
+    await deliver(closed)
+    assert.equal(await panel.count(),0)
+    await tap('#scanDevice')
+    await deliver(await start())
+    await $('#deviceTag').waitFor()
+    assert.equal(await page.evaluate(()=>selected.id),device)
+    if (writer) {
+      await panel.getByText('配电开关柜').waitFor()
+      assert.doesNotMatch(await panel.innerText(),/其他站点|其他回路/)
+      await layout('equipment archive')
+      s.denied=403
+      await action('刷新档案').tap()
+      await panel.getByText('配电开关柜').waitFor({state:'detached'})
+      await action('设备实况').tap()
+      s.denied=0
+      await tap('#close')
+      await tap('#scanDevice')
+      await action('相机扫码').tap()
+      await page.evaluate(t=>window.onHuinengScan(JSON.stringify(t),''),tag)
+      await panel.getByText('配电开关柜').waitFor()
+      assert.equal(s.reads.filter(p=>p==='/api/assets').length,3)
+    } else {
+      assert.equal(await panel.count(),0)
+      assert.equal(await $('#deviceAssets').count(),0)
+      assert(!s.reads.includes('/api/assets'))
+    }
+    assert.equal(s.writes.length,0)
   }
   async function photos(id) {
     const order = id===s.order.id
@@ -468,6 +529,7 @@ async function run(browser,width,height,writer) {
     await page.goto(base+'index.html')
     await page.waitForFunction(()=>feed?.at && alarmFeed?.at)
     s.jpeg = await page.evaluate(()=>{ $('interval').value='0'; schedule(); return window.mockKit.jpeg })
+    if (nfc) return await deviceTag()
     await scanner()
     await tap('nav [data-tab=alarms]')
     await tap('#inspectionsTab')
@@ -542,6 +604,9 @@ try {
   await run(browser,320,568,true)
   await run(browser,1158,772,true)
   await run(browser,390,844,false)
+  await run(browser,320,568,true,true)
+  await run(browser,1158,772,true,true)
+  await run(browser,390,844,false,true)
   console.log('Field kit passed: QR scope, drafts, revision guards, photos, viewer permissions, sessions and revocation')
 } finally {
   await browser.close()

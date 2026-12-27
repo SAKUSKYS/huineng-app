@@ -243,6 +243,11 @@ public final class MainActivity extends Activity {
         watch.resume();
     }
 
+    @Override protected void onPause() {
+        field.pause();
+        super.onPause();
+    }
+
     @Override protected void onStop() {
         watch.background();
         super.onStop();
