@@ -121,7 +121,7 @@ public final class StationPolicyTest {
             expect(false, "GET", StationPolicy.CALCULATED_DETAIL + bad);
         expect(true, "GET", StationPolicy.ORDERS);
         for (String path : new String[]{StationPolicy.ORDERS, StationPolicy.ASSIGNMENT,
-                StationPolicy.STATUS, StationPolicy.ORDER_NOTE}) {
+                StationPolicy.STATUS, StationPolicy.ORDER_NOTE, StationPolicy.ORDER_COSTS}) {
             expect(true, "POST", path);
             if (!path.equals(StationPolicy.ORDERS)) expect(false, "GET", path);
             for (String method : new String[]{"PUT", "DELETE", "PATCH", "HEAD", "post"}) expect(false, method, path);
@@ -132,11 +132,14 @@ public final class StationPolicyTest {
         }
         for (String id : new String[]{"WO-1", "WO-000012", "WO-123456789012345"}) {
             expect(true, "GET", StationPolicy.ORDER_DETAIL + id);
+            expect(true, "GET", StationPolicy.COST_DETAIL + id);
+            expect(false, "POST", StationPolicy.COST_DETAIL + id);
             expect(false, "POST", StationPolicy.ORDER_DETAIL + id);
         }
         for (String id : new String[]{"WO-", "wo-1", "WO--1", "WO-12.4", "WO-1234567890123456", "WO-%31",
                 "WO-1&id=WO-2", "WO-1\n", "WO-1/extra", "simulation-1", "1"}) {
             expect(false, "GET", StationPolicy.ORDER_DETAIL + id);
+            expect(false, "GET", StationPolicy.COST_DETAIL + id);
         }
         for (String path : new String[]{"/api/inspections", "/api/inspection-records"}) {
             String prefix = path.endsWith("records") ? "IR-" : "IP-";

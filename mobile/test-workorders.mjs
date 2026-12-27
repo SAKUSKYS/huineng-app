@@ -111,7 +111,8 @@ function stationMock(role) {
 async function exercise(browser,role,width,height) {
   const page = await browser.newPage({viewport:{width,height},isMobile:true,hasTouch:true,reducedMotion:'reduce'})
   page.setDefaultTimeout(5000)
-  const mock = stationMock(role)
+  const costMode=role==='costs'||role==='costView'
+  const mock = stationMock(costMode?'manager':role)
   const {reads,writes,orders,event,errors} = mock
   page.on('pageerror',error=>errors.push(error.message))
   await page.route('**/*',route=>{
@@ -123,7 +124,40 @@ async function exercise(browser,role,width,height) {
     errors.push('Unexpected network request '+url)
     return route.abort()
   })
-  await page.exposeFunction('dispatchStation',mock.dispatch)
+  const entryId = '1'.repeat(32)
+  const partId = 'a'.repeat(32)
+  const costOrder=orders[1]
+  const ledger={id:costOrder.id,status:'in_progress',revision:1,canPost:true,canMove:true,
+    parts:[{id:partId,code:'A-1',name:'熔芯',model:'10 A',unit:'只',balance:8,revision:1}],
+    totals:{materialsFen:1000,laborFen:0,minutes:0,otherFen:0,totalFen:1000},
+    entries:[{entryId,kind:'issue',amountFen:1000,time:costOrder.updatedAt,actor:'维修班',partId,code:'A-1',
+      name:'熔芯',model:'10 A',unit:'只',quantity:2,remaining:2,unitPriceFen:500,balance:8}]}
+  await page.exposeFunction('dispatchStation',request=>{
+    if(!costMode) return mock.dispatch(request)
+    if (request.path==='/api/session') return [200,{mode:'authenticated',user:{username:'operator',
+      administrator:role==='costs',permissions:['alarms.view','workorders.view','devices.view',
+        ...(role==='costs'?['workorders.manage']:[])]}}]
+    if (request.path===endpoint+'/costs?id='+costOrder.id) {
+      if (mock.failure==='offline') return [0,{}]
+      if (mock.failure==='denied') return [403,{}]
+      return [200,ledger]
+    }
+    if (request.path===endpoint+'/costs' && request.method==='POST') {
+      const {body}=request
+      writes.push(body)
+      costOrder.revision++
+      ledger.revision++
+      ledger.entries.unshift({...body,time:costOrder.updatedAt,amountFen:2501,actor:'维修班'})
+      if (body.kind==='labor') {
+        ledger.totals.minutes=30
+        ledger.totals.laborFen=2501
+        ledger.totals.totalFen=3501
+        return [0,{}]
+      }
+      return [200,ledger]
+    }
+    return mock.dispatch(request)
+  })
   await page.addInitScript(({origin,sample})=>{
     window.HuinengNative = {
       isDebugBuild:()=>sample, clearSession(){},
@@ -204,6 +238,50 @@ async function exercise(browser,role,width,height) {
     await tap('#ordersTab')
     await $(first).waitFor()
     await check('list')
+    if (costMode) {
+      await tap('[data-order="'+costOrder.id+'"]')
+      await tap('#orderCosts')
+      await $('.cost-total').waitFor()
+      await check('cost ledger')
+      if (role==='costView') {
+        assert.equal(await $('[data-cost]').count(),0)
+        return
+      }
+      await tap('[data-cost=labor]')
+      await $('#costForm [name=minutes]').fill('30')
+      await $('#costForm [name=amount]').fill('50.01')
+      await poll()
+      await tap('#costForm [type=submit]')
+      await detail.getByText('已核对本次登记').waitFor()
+      assert.equal(writes.length,1)
+      assert.equal(writes[0].hourlyFen,5001)
+      assert.equal(writes[0].minutes,30)
+      assert.match(writes[0].entryId,/^[0-9a-f]{32}$/)
+      assert.match(await $('.cost-total').innerText(),/35\.01/)
+      await tap('[data-cost=return]')
+      await tap('#costForm [type=submit]')
+      await $('#costForm').waitFor({state:'hidden'})
+      assert.equal(writes[1].originalId,entryId)
+      assert.equal(writes[1].quantity,1)
+      await tap('[data-cost=issue]')
+      await $('#costForm [name=partId]').selectOption(partId)
+      await $('#costForm [name=amount]').fill('3.20')
+      await check('issue editor')
+      await tap('#costForm [type=submit]')
+      await $('#costForm').waitFor({state:'hidden'})
+      assert.equal(writes[2].partId,partId)
+      assert.equal(writes[2].unitPriceFen,320)
+      assert.equal(writes[2].revision,3)
+      mock.failure='offline'
+      await tap('#costRefresh')
+      await detail.getByText(/数据失效/).waitFor()
+      assert.ok(await $('[data-cost=labor]').isDisabled())
+      mock.failure='denied'
+      await tap('#costRefresh')
+      await detail.getByText('无权访问费用台账').waitFor()
+      assert.equal(await $('.cost-total').count(),0)
+      return
+    }
     assert.equal(await rows.count(),3)
     await $('#orderSearch').fill('温升')
     assert.equal(await rows.count(),1)
@@ -347,12 +425,15 @@ async function exercise(browser,role,width,height) {
 
 const browser = await chromium.launch({channel:process.env.MOBILE_TEST_BROWSER || 'msedge'})
 try {
+  await exercise(browser,'costs',320,568)
+  await exercise(browser,'costs',1158,772)
+  await exercise(browser,'costView',390,844)
   await exercise(browser,'manager',320,568)
   await exercise(browser,'manager',1158,772)
   await exercise(browser,'viewer',1158,772)
   await exercise(browser,'denied',390,844)
   await exercise(browser,'sample',320,568)
-  console.log('Mobile work orders passed: filters, permissions, assignment, drafts, conflicts, lost responses and alarm links')
+  console.log('Mobile work orders passed: filters, permissions, assignment, costs, drafts, conflicts, lost responses and alarm links')
 } finally {
   await browser.close()
 }

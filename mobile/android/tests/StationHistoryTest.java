@@ -422,17 +422,28 @@ public final class StationHistoryTest {
         send(port, 210, StationPolicy.STATUS, change); expect(210, 0);
         send(port, 211, StationPolicy.STATUS, change.put("status", "in_progress"));
         check(expect(211, 200).getInt("revision") == 4, "start");
-        change.put("revision", 4).put("status", "completed");
+        send(port, 271, StationPolicy.COST_DETAIL + id);
+        check(expect(271, 200).getBoolean("canPost"), "cost registration on active work order");
+        JSONObject cost = new JSONObject().put("id", id).put("revision", 4).put("kind", "labor")
+                .put("entryId", "d".repeat(32)).put("note", "检查").put("minutes", 30).put("hourlyFen", 6001);
+        send(port, 272, StationPolicy.ORDER_COSTS, new JSONObject(cost.toString()).put("minutes", 0));
+        expect(272, 0);
+        send(port, 273, StationPolicy.ORDER_COSTS, new JSONObject(cost.toString()).put("siteId", "other"));
+        expect(273, 0);
+        send(port, 274, StationPolicy.ORDER_COSTS, cost);
+        check(expect(274, 200).getJSONObject("totals").getInt("laborFen") == 3001, "work cost rounding");
+        send(port, 275, StationPolicy.ORDER_COSTS, cost); expect(275, 409);
+        change.put("revision", 5).put("status", "completed");
         send(port, 212, StationPolicy.STATUS, change); expect(212, 0);
         send(port, 213, StationPolicy.STATUS, change.put("completion", "核对完成"));
-        check(expect(213, 200).getInt("revision") == 5, "completion");
+        check(expect(213, 200).getInt("revision") == 6, "completion");
         send(port, 214, StationPolicy.ORDER_DETAIL + id);
         JSONObject completed = expect(214, 200);
-        check("completed".equals(completed.getString("status")) && completed.getJSONArray("records").length() == 5,
+        check("completed".equals(completed.getString("status")) && completed.getJSONArray("records").length() == 6,
                 "work history");
         send(port, 224, StationPolicy.ORDER_DETAIL + "WO-" + Long.parseLong(id.substring(3)));
         check(id.equals(expect(224, 200).getString("id")), "short order lookup");
-        send(port, 215, StationPolicy.STATUS, change.put("revision", 5)); expect(215, 409);
+        send(port, 215, StationPolicy.STATUS, change.put("revision", 6)); expect(215, 409);
 
         JSONObject alarm = new JSONObject().put("title", "告警处理").put("description", "检查现场")
                 .put("alarmId", alarmId);

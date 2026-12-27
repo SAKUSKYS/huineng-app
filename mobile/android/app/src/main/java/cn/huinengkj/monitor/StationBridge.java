@@ -457,6 +457,8 @@ public final class StationBridge {
         }
         if (orderWrite(path)) {
             if (body == null || !(s.manageOrders || preview(s))) return false;
+            if (ORDER_COSTS.equals(path) && ("issue".equals(body.opt("kind")) || "return".equals(body.opt("kind")))
+                    && (!s.viewDirectory || !s.viewCollection)) return false;
             if (!ORDERS.equals(path)) return s.revisions.containsKey(body.optString("id"));
             if (body.has("alarmId")) return s.viewAlarms && s.alarmIds.contains(body.optString("alarmId"));
             if (body.has("device")) return s.orderDevices.contains(body.optString("device"));
@@ -729,11 +731,59 @@ public final class StationBridge {
         if (body.length() != fields) throw new IllegalArgumentException();
     }
 
+    private static void costId(JSONObject body, String key) throws JSONException {
+        if (!textField(body, key, 32, true).matches("[0-9a-f]{32}")) throw new IllegalArgumentException();
+    }
+
+    private static void unitCost(JSONObject body, String key) throws JSONException {
+        if (!Integer.valueOf(0).equals(body.opt(key))) positiveInteger(body, key, 99_999_999_999L);
+    }
+
+    private static void validateCost(JSONObject body) throws JSONException {
+        String kind = textField(body, "kind", 7, true);
+        textField(body, "note", 120, "other".equals(kind) || "reverse".equals(kind));
+        costId(body, "entryId");
+        int fields = 5;
+        switch (kind) {
+            case "labor":
+                positiveInteger(body, "minutes", 60_000);
+                unitCost(body, "hourlyFen");
+                fields += 2;
+                break;
+            case "issue":
+                costId(body, "partId");
+                positiveInteger(body, "partRevision", Integer.MAX_VALUE);
+                positiveInteger(body, "quantity", Integer.MAX_VALUE);
+                unitCost(body, "unitPriceFen");
+                fields += 4;
+                break;
+            case "return":
+                costId(body, "originalId");
+                positiveInteger(body, "quantity", Integer.MAX_VALUE);
+                fields += 2;
+                break;
+            case "other":
+                positiveInteger(body, "amountFen", 99_999_999_999L);
+                fields++;
+                break;
+            case "reverse":
+                costId(body, "originalId");
+                fields++;
+                break;
+            default: throw new IllegalArgumentException();
+        }
+        if (body.length() != fields) throw new IllegalArgumentException();
+    }
+
     private static void validateOrder(String path, JSONObject body) throws JSONException {
         boolean create = ORDERS.equals(path);
         if (!create) {
             if (!ORDER_ID.matcher(textField(body, "id", 18, true)).matches()) throw new IllegalArgumentException();
             revision(body);
+        }
+        if (ORDER_COSTS.equals(path)) {
+            validateCost(body);
+            return;
         }
         if (create || ASSIGNMENT.equals(path)) {
             if (!create || body.has("assignee")) textField(body, "assignee", 60, false);
@@ -1071,11 +1121,12 @@ public final class StationBridge {
                         } else if (status == 200 || status == 201) {
                             if (access != null && !reference.equals(data.optString("inspectionRecordId")))
                                 throw new JSONException("inspectionRecordId");
-                            if (path.startsWith(ORDER_DETAIL)) {
+                            if (path.startsWith(ORDER_DETAIL) || path.startsWith(COST_DETAIL)) {
                                 // The server returns zero-padded codes even for a short lookup such as WO-1.
+                                String prefix = path.startsWith(ORDER_DETAIL) ? ORDER_DETAIL : COST_DETAIL;
                                 String code = data.optString("id");
                                 if (!ORDER_ID.matcher(code).matches() || Long.parseLong(code.substring(3))
-                                        != Long.parseLong(path.substring(ORDER_DETAIL.length() + 3)))
+                                        != Long.parseLong(path.substring(prefix.length() + 3)))
                                     throw new JSONException("order");
                             }
                             rememberOrder(next, data);

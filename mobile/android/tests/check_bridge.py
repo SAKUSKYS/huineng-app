@@ -107,7 +107,7 @@ def check(live):
                     orders = db.execute(
                         "SELECT alarm_id,inspection_record_id,status,revision FROM ops_work_order ORDER BY id"
                     ).fetchall()
-                    if orders != [(None, None, "completed", 5), (alarm_id, None, "pending", 1),
+                    if orders != [(None, None, "completed", 6), (alarm_id, None, "pending", 1),
                                   (None, 2, "pending", 1)]:
                         raise AssertionError("Unexpected order writes or revision count.")
                     plans = db.execute("SELECT revision,active,interval_days FROM ops_inspection_plan").fetchall()

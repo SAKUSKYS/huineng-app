@@ -171,6 +171,14 @@
 .wo-footer { margin:2px 0 8px }
 .wo-records-title { margin:8px 0 }
 .wo-records-title h3 { font-size:16px; color:var(--ink) }
+.cost-total { display:flex; flex-wrap:wrap; align-items:baseline; gap:6px 12px; margin:8px 0 }
+.cost-total strong { font-size:24px; font-variant-numeric:tabular-nums; color:var(--accent) }
+.cost-summary { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(118px,100%),1fr)); gap:1px; background:var(--rule); margin-bottom:14px }
+.cost-summary div { display:grid; gap:4px; padding:10px; background:#102742; min-width:0; overflow-wrap:anywhere }
+.cost-summary small { color:var(--muted) }
+.cost-lines .wo-record .wo-actions { justify-content:flex-end; margin:6px 0 0 }
+.cost-lines .wo-record .wo-actions button { flex:none; min-width:64px; font-size:13px }
+.cost-lines .wo-record p { overflow-wrap:anywhere }
 .wo-record { position:relative; padding:0 0 20px 20px; font-size:14px }
 .wo-record::before,.wo-record:not(:last-child)::after { content:""; position:absolute; background:var(--rule) }
 .wo-record::before { top:7px; left:1px; width:7px; height:7px; border-radius:50%; background:var(--accent) }

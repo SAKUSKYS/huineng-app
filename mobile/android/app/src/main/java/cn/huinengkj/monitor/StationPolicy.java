@@ -43,10 +43,13 @@ final class StationPolicy {
     static final String ASSIGNMENT = ORDERS + "/assignment";
     static final String STATUS = ORDERS + "/status";
     static final String ORDER_NOTE = ORDERS + "/notes";
+    static final String ORDER_COSTS = ORDERS + "/costs";
+    static final String COST_DETAIL = ORDER_COSTS + "?id=";
     static final Pattern ORDER_ID = Pattern.compile("WO-[0-9]{1,15}");
 
     static boolean orderWrite(String path) {
-        return ORDERS.equals(path) || ASSIGNMENT.equals(path) || STATUS.equals(path) || ORDER_NOTE.equals(path);
+        return ORDERS.equals(path) || ASSIGNMENT.equals(path) || STATUS.equals(path)
+                || ORDER_NOTE.equals(path) || ORDER_COSTS.equals(path);
     }
 
     static final String PLANS = "/api/inspections";
@@ -115,6 +118,7 @@ final class StationPolicy {
             if (path.startsWith(PLAN_DETAIL)) return PLAN_ID.matcher(path.substring(PLAN_DETAIL.length())).matches();
             if (path.startsWith(RECORD_DETAIL)) return RECORD_ID.matcher(path.substring(RECORD_DETAIL.length())).matches();
             if (path.startsWith(ORDER_DETAIL)) return ORDER_ID.matcher(path.substring(ORDER_DETAIL.length())).matches();
+            if (path.startsWith(COST_DETAIL)) return ORDER_ID.matcher(path.substring(COST_DETAIL.length())).matches();
             if (path.startsWith(DETAIL)) return ALARM_ID.matcher(path.substring(DETAIL.length())).matches();
             if (path.startsWith(CAPTURE)) return CAPTURE_ID.matcher(path.substring(CAPTURE.length())).matches();
             if (path.startsWith(CAPTURES)) return CAPTURE_LIST.matcher(path).matches();

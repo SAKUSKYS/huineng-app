@@ -511,6 +511,10 @@ function details() {
     root.append(block('detailInfo'))
   }
   const panel = $('detailInfo')
+  if (selected.kind === 'orderCosts') {
+    $('detailTitle').textContent = '工时与费用'
+    return window.orderCosts.mount(panel,selected)
+  }
   if (['plan','visit','newPlan'].includes(selected.kind)) {
     $('detailTitle').textContent = {plan:'巡检计划',visit:'巡检记录',newPlan:'新建计划'}[selected.kind]
     window.inspectionEditor.mount(panel,selected)
