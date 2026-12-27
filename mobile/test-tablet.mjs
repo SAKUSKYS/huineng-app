@@ -31,6 +31,16 @@ async function shot(name) {
 }
 const nav = name => page.locator('[data-tab="'+name+'"]').tap()
 const view = page.locator('#twinStage canvas').first()
+const back = () => page.evaluate(()=>window.onHuinengBack())
+async function expectFocus(tab,id) {
+  await page.locator('#'+tab+' #twinStage[data-focus="'+id+'"]').waitFor()
+}
+async function meterTap() {
+  // The AA02 display sits above and left of the cabinet centre. Its position
+  // scales with the orthographic camera's fitted height, not viewport width.
+  const {width,height} = await view.boundingBox()
+  await view.tap({position:{x:width/2-height*.15,y:height*.31}})
+}
 try {
   await page.goto(base+'index.html')
   await shot('entry')
@@ -47,8 +57,28 @@ try {
   await page.locator('#modelInspector .tw-caption h3').getByText('动力回路').waitFor()
   await page.waitForTimeout(750)
   await shot('selected')
+  await page.emulateMedia({reducedMotion:'reduce'})
+  await meterTap()
   await page.locator('#twDeviceInfo').tap()
-  await page.locator('#close').tap()
+  await page.locator('#detailInfo').waitFor()
+  assert.equal(await back(),true)
+  await page.locator('#overlay').waitFor({state:'hidden'})
+  await expectFocus('spatial','out1')
+  assert.equal(await back(),true)
+  await expectFocus('spatial','out1')
+  assert.equal(await back(),true)
+  await expectFocus('spatial','')
+  assert.equal(await back(),true)
+  await expectFocus('overview','')
+  // An embedded close-up must unwind too. Only the root delegates to Android.
+  await page.locator('[data-id="out1"]').tap()
+  await meterTap()
+  assert.equal(await back(),true)
+  await expectFocus('overview','out1')
+  assert.equal(await back(),true)
+  await expectFocus('overview','')
+  assert.equal(await back(),false)
+  await page.emulateMedia({reducedMotion:'no-preference'})
   await nav('devices')
   await page.locator('#deviceList [data-device="动力回路"]').tap()
   await page.locator('body.docked #detailInfo').waitFor()
@@ -73,6 +103,15 @@ try {
   await shot('analysis')
   await nav('profile')
   await shot('profile')
+  await page.setViewportSize({width:390,height:844})
+  await page.locator('body:not(.tablet)').waitFor()
+  await nav('points')
+  await page.locator('#pointList .row').first().tap()
+  assert.equal(await back(),true)
+  await page.locator('#pointList').waitFor()
+  assert.equal(await back(),true)
+  await page.locator('#overview').waitFor()
+  assert.equal(await back(),false)
   assert.deepEqual(faults,[])
   console.log('Tablet WebGL, touch, point/device panes, portrait and compact layouts passed.')
 } finally {

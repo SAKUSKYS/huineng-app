@@ -240,6 +240,13 @@ function create(host: HTMLElement, onSelect: (id: string) => void) {
     if (width && height) fly(shot(id, false), 660)
   }
 
+  function leaveMeter() {
+    if (!inspecting || !site || disposed) return false
+    inspecting = false
+    if (width && height) fly(shot(selected, false), 530)
+    return true
+  }
+
   function zoom(factor: number) {
     if (!controls || !site || !width || !height || !(factor > 0) || !Number.isFinite(factor)) return
     const view = flight?.to ?? readShot(site.stage, controls.target)
@@ -263,9 +270,11 @@ function create(host: HTMLElement, onSelect: (id: string) => void) {
     if (id !== selected) {
       select(id)
       onSelect(id)
-    } else if (inspecting || hit.object.userData.instrument) {
-      inspecting = !inspecting
-      fly(shot(id, inspecting), 530)
+    } else if (inspecting) {
+      leaveMeter()
+    } else if (hit.object.userData.instrument) {
+      inspecting = true
+      fly(shot(id, true), 530)
     }
   }
 
@@ -303,7 +312,7 @@ function create(host: HTMLElement, onSelect: (id: string) => void) {
     renderer.forceContextLoss()
     frame.remove()
   }
-  return { update, select, reset: () => select(null), zoom, dispose }
+  return { update, select, leaveMeter, reset: () => select(null), zoom, dispose }
 }
 
 Object.assign(window, { HuinengTwin: { create } })

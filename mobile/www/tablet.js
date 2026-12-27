@@ -58,6 +58,15 @@ window.tablet = (() => {
     if (!deck) spatial()
     return true
   }
+  // Overview and the dedicated 3D page share one scene, including its close-up.
+  function back() {
+    if (!large || (tab !== 'overview' && tab !== 'spatial')) return false
+    if (scene?.leaveMeter?.()) return true
+    if (locating) return exitFaults()
+    if (!chosenId) return false
+    choose(null)
+    return true
+  }
   function faultList() {
     const box = el('div','tw-faults')
     const heading = el('div','tw-follow')
@@ -385,5 +394,5 @@ window.tablet = (() => {
     }
     paintData()
   }
-  return {start,reset,update,layoutSheet,highlightSelection,docked,deviceLink,spatial,deviceIndex,locateFaults,exitFaults}
+  return {start,reset,update,layoutSheet,highlightSelection,docked,deviceLink,spatial,deviceIndex,locateFaults,back}
 })()

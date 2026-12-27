@@ -97,7 +97,7 @@ window.watchDesk = (() => {
     history.clear()
   }
   function back() {
-    if (!view) return !selected && window.tablet.exitFaults()
+    if (!view) return false
     if (view.returnToWall) open('wall')
     else close()
     return true

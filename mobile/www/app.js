@@ -876,6 +876,7 @@ window.onHuinengBack = () => {
       window.shiftEnergy?.back() || (!selected && window.watchDesk?.back())) return true
   if (window.fieldOps.guard(detailBack)) return true
   if (selected) detailBack()
+  else if (feed && window.tablet.back()) return true
   else if (feed && tab === 'analysis' && window.acquisition.back()) return true
   else if (feed && tab === 'alarms' && !window.fieldOps.is('events')) window.fieldOps.events()
   else if (feed && tab === 'devices' && deviceDiagram) setDeviceView(false)
