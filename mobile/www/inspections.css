@@ -29,6 +29,13 @@
 .ip-caption { flex-wrap:wrap; row-gap:0; color:var(--muted); min-height:44px; font-size:12px }
 .ip-caption #ipDrafts { margin-left:auto }
 .ip-caption #ipDrafts.pending { color:var(--alarm) }
+.ip-sign summary { padding:12px 0; cursor:pointer; font-weight:600; color:var(--accent) }
+.ip-signature { display:block; width:min(100%, 440px); height:auto; background:#f0f6fc; border-radius:8px }
+.ip-sign .ip-signature { width:100%; touch-action:none; user-select:none; cursor:crosshair }
+.ip-sign .fk-line { justify-content:flex-end; gap:8px; margin-top:4px }
+.ip-sign .fk-line small { flex:1 }
+.ip-sign button { min-height:44px; min-width:44px }
+.ip-sign[inert] .ip-signature { opacity:.7 }
 .ip-caption button { flex:none }
 .ip-week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); margin:0 0 10px; gap:4px }
 .ip-week button { display:grid; gap:2px; color:var(--muted); border-radius:9px; background:var(--surface); font-size:12px; padding:6px 0 }

@@ -676,6 +676,25 @@ public final class StationBridge {
         return positiveInteger(item, "revision", 9007199254740991L);
     }
 
+    private static void validateSignature(JSONArray strokes) throws JSONException {
+        if (strokes.length() < 1 || strokes.length() > 48) throw new IllegalArgumentException();
+        int count = 0;
+        for (int i = 0; i < strokes.length(); i++) {
+            JSONArray xy = strokes.getJSONArray(i);
+            count += xy.length() / 2;
+            if (xy.length() < 4 || xy.length() % 2 != 0 || count > 1024) throw new IllegalArgumentException();
+            boolean moved = false;
+            for (int j = 0; j < xy.length(); j++) {
+                Object value = xy.get(j);
+                if (!(value instanceof Integer || value instanceof Long)) throw new IllegalArgumentException();
+                long n = ((Number) value).longValue();
+                if (n < 0 || n >= (j % 2 == 0 ? 768 : 256)) throw new IllegalArgumentException();
+                if (n != xy.getLong(j % 2)) moved = true;
+            }
+            if (!moved) throw new IllegalArgumentException();
+        }
+    }
+
     private static void validateInspection(String path, JSONObject body) throws JSONException {
         if (!PLANS.equals(path) || body.has("id")) {
             if (!PLAN_ID.matcher(textField(body, "id", 18, true)).matches()) throw new IllegalArgumentException();
@@ -698,6 +717,10 @@ public final class StationBridge {
             if (!abnormal && !"normal".equals(result)) throw new IllegalArgumentException();
             if (abnormal || body.has("note")) textField(body, "note", 1000, abnormal);
             fields = body.has("note") ? 4 : 3;
+            if (body.has("signature")) {
+                validateSignature(body.getJSONArray("signature"));
+                fields++;
+            }
         }
         if (body.length() != fields) throw new IllegalArgumentException();
     }

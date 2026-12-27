@@ -495,8 +495,17 @@ public final class StationHistoryTest {
         for (Object note : new Object[]{false, "   ", "x".repeat(1001)}) {
             send(port, 317, StationPolicy.EXECUTE, execution.put("note", note)); expect(317, 0);
         }
-        send(port, 318, StationPolicy.EXECUTE, execution.put("note", "温度偏高"));
+        execution.put("note", "温度偏高");
+        for (String raw : new String[]{"[]", "[[0,0,1]]", "[[0,0,768,250]]", "[[0,0,1,256]]",
+                "[[0,0,0,0]]", "[[1,2,false,4]]", "[[1,2,3.5,4]]"}) {
+            send(port, 337, StationPolicy.EXECUTE, execution.put("signature", new JSONArray(raw)));
+            expect(337, 0);
+        }
+        JSONArray signature = new JSONArray("[[1,2,120,40],[360,4,767,255]]");
+        send(port, 318, StationPolicy.EXECUTE, execution.put("signature", signature));
         JSONObject result = expect(318, 201);
+        check(result.getJSONObject("record").getJSONArray("signature").toString().equals(signature.toString()),
+                "onsite signature");
         check(result.getJSONObject("plan").getInt("revision") == 6, "plan revision after execution");
         String recordId = result.getJSONObject("record").getString("id");
         JSONObject order = inspectionOrder(recordId);
@@ -507,7 +516,8 @@ public final class StationHistoryTest {
         check(recordId.equals(linked.getString("inspectionRecordId")) && linked.isNull("alarmId"),
                 "inspection order linked to wrong source");
         send(port, 322, StationPolicy.RECORDS);
-        check(expect(322, 200).getJSONArray("records").length() == 2, "execution count");
+        JSONArray visits = expect(322, 200).getJSONArray("records");
+        check(visits.length() == 2 && !visits.getJSONObject(0).has("signature"), "execution count and privacy");
         send(port, 323, StationPolicy.RECORD_DETAIL + recordId);
         String orderId = linked.getString("id");
         check(orderId.equals(expect(323, 200).getString("workOrderId")), "record did not link to order");

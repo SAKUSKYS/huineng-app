@@ -236,7 +236,8 @@ window.inspections = (() => {
     if (statuses.every(code=>code===200) && Array.isArray(a.data.plans) && a.data.plans.every(validPlan) &&
         Array.isArray(a.data.devices) && a.data.devices.every(d=>typeof d==='string' && d) &&
         Array.isArray(b.data.records) && b.data.records.every(validRecord)) {
-      state = {plans:a.data.plans,records:b.data.records,devices:[...new Set(a.data.devices)],received:Date.now(),problem:''}
+      state = {plans:a.data.plans,records:b.data.records,devices:[...new Set(a.data.devices)],received:Date.now(),problem:'',
+        supportsSignature:a.data.supportsSignature===true}
       devices($('ipDevice').value)
     } else {
       if (statuses.includes(403) || statuses.includes(404)) {
@@ -256,7 +257,10 @@ window.inspections = (() => {
     if (p) {
       state.plans=[p,...state.plans.filter(v=>v.id!==p.id)].sort((a,b)=>Number(b.active)-Number(a.active)||a.nextDue-b.nextDue)
     }
-    if (r) state.records=[r,...state.records.filter(v=>v.id!==r.id)].sort((a,b)=>b.executedAt-a.executedAt)
+    if (r) {
+      const {signature,...entry}=r
+      state.records=[entry,...state.records.filter(v=>v.id!==r.id)].sort((a,b)=>b.executedAt-a.executedAt)
+    }
     renderList()
   }
   function linkOrder(order) {

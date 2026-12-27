@@ -48,8 +48,8 @@ function station(writer) {
       if (path==='/api/alarms') return [200,fixture.alarms]
       if (path.startsWith('/api/history?')) return [403,{}]
       if (path===plans && s.revoked) return [403,{}]
-      if (path===plans) return [200,{plans:[plan],devices:[device]}]
-      if (path===visits) return [200,{records,devices:[device]}]
+      if (path===plans) return [200,{plans:[plan],devices:[device],supportsSignature:!!s.ink}]
+      if (path===visits) return [200,{records:records.map(({signature,...r})=>r),devices:[device]}]
       if (path===orders) return [200,{orders:[order],devices:[device]}]
       if (path===plans+'?id='+plan.id) return [200,plan]
       if (path===orders+'?id='+order.id) return [200,order]
@@ -61,6 +61,7 @@ function station(writer) {
       if (s.reject) return [400,{error:'请核对巡检内容'}]
       const executedAt = Date.now()
       const next = {...record,id:'IR-'+String(records.length+1).padStart(6,'0'),executedAt,note:body.note,result:body.result,dueAt:plan.nextDue}
+      if (body.signature) { next.signed=true;next.signature=body.signature }
       records.unshift(next)
       plan.revision++
       plan.lastRun = executedAt
@@ -388,9 +389,31 @@ async function run(browser,width,height,writer) {
     const rows=$('#ipForm .ip-check')
     await rows.first().locator('[data-answer=normal]').tap()
     await rows.last().locator('[data-answer=abnormal]').tap()
+    await tap('#ipForm .ip-sign summary')
+    async function sign() {
+      const canvas=$('#ipForm .ip-signature')
+      await canvas.scrollIntoViewIfNeeded()
+      const box=await canvas.boundingBox()
+      const move=(x,y)=>page.mouse.move(box.x+box.width*x,box.y+box.height*y,{steps:4})
+      await move(.1,.35)
+      await page.mouse.down()
+      await move(.3,.77)
+      await move(.5,.2)
+      await page.mouse.up()
+      await $('#ipForm .ip-sign').getByText(/已签/).waitFor()
+    }
+    await sign()
+    await $('#ipForm').getByRole('button',{name:'撤销',exact:true}).tap()
+    assert.equal(await $('#ipForm .ip-signature').isVisible(),true)
+    await sign()
     await noteInput.fill(note)
-    await $('#ipForm').getByText(/已存本机/).waitFor()
+    await $('#ipForm').getByText(/内容已修改/).waitFor()
+    await sign()
+    await page.waitForFunction(()=>JSON.parse(window.HuinengNative.getPreference('drafts') || '[]')[0]?.signature?.length)
     assert.equal((await draftList())[0].note,note)
+    const expectedInk=(await draftList())[0].signature
+    assert(expectedInk[0].length>=6)
+    await layout('signature')
     await tap('#close')
     await $('#overlay').waitFor({state:'hidden'})
     s.offline=false
@@ -399,6 +422,7 @@ async function run(browser,width,height,writer) {
     await tap('#ipDrafts')
     await action('核对补交').tap()
     await restored()
+    await $('#ipForm .ip-sign').getByText(/已签/).waitFor()
     s.reject=true
     await tap('#ipSave')
     await $('#ipFeedback').getByText(/请核对巡检内容/).waitFor()
@@ -427,6 +451,9 @@ async function run(browser,width,height,writer) {
     await layout('lost receipt')
     await action('查看记录').tap()
     await $('#visitPhotos').waitFor()
+    await $('#inspectionDetail').getByRole('img',{name:'现场签名'}).waitFor()
+    assert.deepEqual(s.writes.at(-1).body.signature,expectedInk)
+    assert.equal(await page.evaluate(()=>window.inspections.data.records[0].signature),undefined)
     await tap('#close')
     await tap('#ipDrafts')
     await action('删除').tap()
@@ -449,6 +476,7 @@ async function run(browser,width,height,writer) {
       await saveDraft()
       await tap('#ipList [data-plan]')
       await tap('#ipRun')
+      assert.equal(await $('#ipForm .ip-sign').count(),0,'legacy station offered a signature')
       await restored()
       assert.equal(await $('#ipSave').isDisabled(),true)
       await tap('#close')
@@ -481,6 +509,7 @@ async function run(browser,width,height,writer) {
       assert.deepEqual(s.writes,[])
       return
     }
+    s.ink=true
     await tap('#inspectionsTab')
     await lostReceipt()
     const before = s.writes.length

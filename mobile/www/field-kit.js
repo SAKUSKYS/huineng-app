@@ -413,13 +413,13 @@ window.fieldKit = (() => {
     const keep=rows.filter(row=>row.id!==id || row.revision!==revision)
     return keep.length===rows.length || storeDrafts(keep)
   }
-  function saveDraft(p,answers,note,offlineAt,pending) {
+  function saveDraft(p,answers,note,offlineAt,pending,signature) {
     if (!canDraft()) return false
     const {id,revision,checklist,name,device}=p
     const before=savedDrafts()
     if (!before || before.some(row=>row.id===id && row.revision===revision && row.pending)) return false
     const rows=before.filter(row=>row.id!==id || row.revision!==revision)
-    rows.unshift({id,revision,checklist,name,device,at:Date.now(),answers,note,offlineAt,pending})
+    rows.unshift({id,revision,checklist,name,device,at:Date.now(),answers,note,offlineAt,pending,signature})
     return storeDrafts(rows)
   }
   function releaseDraft(p) {
@@ -434,7 +434,7 @@ window.fieldKit = (() => {
     const req=row.pending
     return records.filter(r=>r.planId===row.id && r.device===row.device && r.planName===row.name &&
       r.checklist===row.checklist && r.dueAt===req.dueAt && r.result===req.result &&
-      r.note===req.note && (!req.actor || req.actor===r.actor))
+      r.note===req.note && !!r.signed===!!row.signature && (!req.actor || req.actor===r.actor))
   }
   function drafts(v) {
     const api=window.inspections
@@ -456,6 +456,7 @@ window.fieldKit = (() => {
         details.append(el('p',a==='abnormal'?'warn':'',(a==='normal'?'正常':a==='abnormal'?'异常':'未查')+' · '+c))
       })
       if (row.note) details.append(el('p','',row.note))
+      if (row.signature) details.append(el('h4','','现场签名'),window.inspectionSignature.preview(row.signature))
       const line=el('div','fk-line')
       const receipt=el('div','fk-stack')
       if (row.pending) block.append(el('strong','warn','提交结果待核对'))
@@ -486,6 +487,7 @@ window.fieldKit = (() => {
           }
         }
         if (!match(row,plan) || !plan.active) return v.hint('计划已变更或停用，已保留原记录供核对。')
+        if (row.signature && !api.data.supportsSignature) return v.hint('本站暂不支持现场签名，已保留原草稿。')
         const resume=()=>{
           if (!current(v) || !canDraft() || api.blocked() || !match(row,api.plan(row.id)))
             return v.hint('请重新核对计划。')

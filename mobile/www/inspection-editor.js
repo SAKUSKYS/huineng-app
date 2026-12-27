@@ -57,11 +57,16 @@ window.inspectionEditor = (() => {
     const list=el('div','ip-checks')
     form.append(list)
     const note=field(form,'巡检说明','note','','textarea',1000)
+    const pen=api().data.supportsSignature?window.inspectionSignature.mount(form,saved?.signature,changed):null
+    if (pen) {
+      form.pen=pen
+      note.oninput=()=>pen.invalidate()
+    }
     const last=el('small','',saved?'草稿 · '+date(saved.at,true):'')
     function saveLocal(body) {
       if (window.workOrders.offline() || api().data.problem) offlineAt ||= Date.now()
       const pending=body && {result:body.result,note:body.note,dueAt:p.nextDue,actor:session?.user?.username}
-      const ok=kit.saveDraft(p,answers,note.value,offlineAt,pending)
+      const ok=kit.saveDraft(p,answers,note.value,offlineAt,pending,pen?.data)
       last.textContent=ok?(pending?'等待回执':'已存本机')+' · '+date(Date.now(),true):'保存失败，请检查存储或清理旧草稿。'
       last.classList.toggle('warn',!ok)
       if (ok) savedLocally()
@@ -78,6 +83,8 @@ window.inspectionEditor = (() => {
       form.append(tools)
     }
     function answer(index,value) {
+      if (answers[index]===value) return
+      pen?.invalidate()
       answers[index]=value
       for (const b of list.children[index].querySelectorAll('button')) b.setAttribute('aria-pressed',String(value===b.dataset.answer))
       sync()
@@ -116,7 +123,7 @@ window.inspectionEditor = (() => {
         return null
       }
       sync()
-      return {result:bad.length?'abnormal':'normal',note:message}
+      return {result:bad.length?'abnormal':'normal',note:message,...(pen?.data ? {signature:pen.data} : {})}
     }
   }
   function mount(panel,selection) {
@@ -145,6 +152,7 @@ window.inspectionEditor = (() => {
     const isNew=()=>selection.kind==='newPlan'
     const isVisit=()=>selection.kind==='visit'
     const cached=()=>isVisit()?service.record(selection.id):service.plan(selection.id)
+    const needsInk=()=>isVisit() && cached()?.signed && !cached().signature
     function needsDraft() {
       return form?.saveLocal && dirty && !busy && !blocked && !denied && current() &&
         window.fieldKit.canDraft() && (window.workOrders.offline() || service.data.problem)
@@ -184,6 +192,7 @@ window.inspectionEditor = (() => {
       reload.firstChild.textContent=isNew()?'核对计划列表':blocked || stale?'重新核对':'刷新详情'
       if (form) {
         for (const input of form.elements) input.disabled=busy || (blocked && mode==='run' && input.id!=='ipCancel')
+        form.pen?.lock(busy || blocked || denied || !service.canWrite())
         form.querySelector('#ipSave').disabled=locked || !payload()
         if (!saveTimer && needsDraft()) saveTimer=setTimeout(flushDraft,450)
       }
@@ -212,9 +221,12 @@ window.inspectionEditor = (() => {
     function begin(next) {
       if (form || busy || !service.canWrite() || blocked ||
           (service.blocked() && (next!=='run' || !window.fieldKit.canDraft()))) return
-      if (next==='run' && window.fieldKit.getDraft(item)?.pending) {
-        window.fieldKit.open('drafts')
-        return
+      if (next==='run') {
+        const draft=window.fieldKit.getDraft(item)
+        if (draft?.pending || (draft?.signature && !service.data.supportsSignature)) {
+          window.fieldKit.open('drafts')
+          return
+        }
       }
       mode=next
       dirty=false
@@ -270,6 +282,7 @@ window.inspectionEditor = (() => {
         head.prepend(el('span','wo-tag ip-'+item.result,item.result==='abnormal'?'异常':'正常'))
         meta.append(fields([['巡检人',item.actor],['计划日期',service.iso(item.dueAt)],['执行时间',date(item.executedAt,true)]]))
         if (item.note) summary.append(el('p','ip-note',item.note))
+        if (item.signed) summary.append(el('h3','ip-prompt','现场签名'),window.inspectionSignature.preview(item.signature))
         summary.append(relation('visitPhotos','现场照片',()=>window.fieldKit.open('photos',item.id)))
         summary.append(relation('visitReview','复查记录',()=>window.duty.open('review',item.id)))
         if (item.workOrderId && window.workOrders.canRead()) {
@@ -343,7 +356,7 @@ window.inspectionEditor = (() => {
         await service.reload()
         if (!current()) return
         if (service.data.problem) return fail(0,service.data.problem)
-        if (!manual && cached()) return show(cached())
+        if (!manual && cached() && !needsInk()) return show(cached())
       }
       const path=isVisit()?'inspection-records':'inspections'
       const {status:code,data}=await station.request(origin,path+'?id='+encodeURIComponent(selection.id))
@@ -384,6 +397,7 @@ window.inspectionEditor = (() => {
         (created || (p.id===body.id && p.revision===body.revision+1)) &&
         (ran ? service.validRecord(r) && r.planId===p.id && r.result===body.result &&
           r.executedAt===p.lastRun && r.device===p.device && r.note===body.note &&
+          (!body.signature || (r.signed===true && JSON.stringify(r.signature)===JSON.stringify(body.signature))) &&
           r.dueAt===item.nextDue && r.checklist===item.checklist && r.planName===item.name :
           toggle ? p.active===body.active : p.device===body.device && p.name===body.name &&
           p.checklist===body.checklist && p.nextDue===body.nextDue && p.intervalDays===body.intervalDays)
@@ -415,7 +429,7 @@ window.inspectionEditor = (() => {
     if (!service.canRead()) return fail(403,'无巡检查看权限')
     number.textContent=isNew()?'设备巡检':selection.id
     if (isNew()) begin('create')
-    else if (service.data.received && cached()) show(cached())
+    else if (service.data.received && cached() && !needsInk()) show(cached())
     else read()
   }
   document.addEventListener('visibilitychange',()=>{

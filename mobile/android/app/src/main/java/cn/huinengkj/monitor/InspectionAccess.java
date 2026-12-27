@@ -18,8 +18,10 @@ final class InspectionAccess {
     private final Map<String, Long> revisions = new HashMap<>();
     private final Set<String> devices = new HashSet<>();
     private final Set<String> abnormalities = new HashSet<>();
+    private boolean supportsSignature;
 
     boolean mayWrite(String path, JSONObject body) {
+        if (EXECUTE.equals(path) && body.has("signature") && !supportsSignature) return false;
         if (PLANS.equals(path) && !devices.contains(body.optString("device"))) return false;
         return (PLANS.equals(path) && !body.has("id")) || revisions.containsKey(body.optString("id"));
     }
@@ -57,6 +59,7 @@ final class InspectionAccess {
 
     void accept(String path, boolean write, String planId, JSONObject data) throws JSONException {
         if (PLANS.equals(path) && !write) {
+            supportsSignature = Boolean.TRUE.equals(data.opt("supportsSignature"));
             devices.clear();
             JSONArray plans = data.getJSONArray("plans");
             for (int i = 0; i < plans.length(); i++) rememberPlan(plans.getJSONObject(i), null);
