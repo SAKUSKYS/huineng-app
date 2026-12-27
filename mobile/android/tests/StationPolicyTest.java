@@ -112,6 +112,12 @@ public final class StationPolicyTest {
         String calculated = "calc-" + "f".repeat(32);
         expect(false, "GET", StationPolicy.ASSETS+"?id=outside");
         expect(false, "PUT", StationPolicy.ASSETS);
+        for (String key : new String[]{"in1", "hv-1", "A_021", "z".repeat(64)}) {
+            expect(true, "GET", StationPolicy.DEVICE_CARE + key);
+            expect(false, "POST", StationPolicy.DEVICE_CARE + key);
+        }
+        for (String key : new String[]{"", "in1&file=1", "in1&device=out2", "in1.p", "%2Fin1", "a".repeat(65)})
+            expect(false, "GET", StationPolicy.DEVICE_CARE + key);
         for (String path : new String[]{StationPolicy.ASSETS, StationPolicy.CALCULATED, StationPolicy.CALCULATED_DETAIL + calculated}) {
             expect(true, "GET", path);
             expect(false, "POST", path);

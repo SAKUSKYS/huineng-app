@@ -27,6 +27,8 @@ final class StationPolicy {
     static final String CAPTURES = "/api/alarm-captures?days=";
     static final String CALCULATED = "/api/calculated-points";
     static final String ASSETS = "/api/assets";
+    static final String DEVICE_CARE = "/api/device-care?device=";
+    private static final Pattern DEVICE_ID = Pattern.compile("[a-zA-Z0-9_-]{1,64}");
     static final String CALCULATED_DETAIL = CALCULATED + "?id=";
     static final Pattern CALCULATED_ID = Pattern.compile("calc-[0-9a-f]{32}");
     private static final Pattern CAPTURE_ID = Pattern.compile("simulation-[1-9][0-9]{0,14}");
@@ -123,6 +125,7 @@ final class StationPolicy {
             if (path.startsWith(CAPTURE)) return CAPTURE_ID.matcher(path.substring(CAPTURE.length())).matches();
             if (path.startsWith(CAPTURES)) return CAPTURE_LIST.matcher(path).matches();
             if (CALCULATED.equals(path) || ASSETS.equals(path)) return true;
+            if (path.startsWith(DEVICE_CARE)) return DEVICE_ID.matcher(path.substring(DEVICE_CARE.length())).matches();
             if (path.startsWith(CALCULATED_DETAIL))
                 return CALCULATED_ID.matcher(path.substring(CALCULATED_DETAIL.length())).matches();
             if (EDGE_COLLECTION.equals(path) || observationRoute(path)) return true;

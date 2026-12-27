@@ -47,6 +47,20 @@ function station(writer,nfc) {
       }
       if (path==='/api/telemetry') return [200,{...fixture.telemetry,timestamp:Date.now()}]
       if (path==='/api/alarms') return [200,fixture.alarms]
+      if (path==='/api/device-care?device=in1' && nfc && writer) {
+        if(s.careDenied) return [s.careDenied,{}]
+        const meta={actor,at:'2026-03-01T09:00:00+08:00',bytes:0}
+        return [200,{device:s.wrongDevice?'out1':'in1',revision:6,today:'2026-03-30',items:[
+          {...meta,id:4,title:'绝缘电阻',kind:'test',closed:true,basis:'date',due:'2026-03-01',dueNow:false,
+            history:[{...meta,id:5,kind:'complete',parent:4,before:1.8,after:3.6,measure:'绝缘电阻',unit:'MΩ',
+              result:'pass',note:'复核完成',bytes:2048}]},
+          {...meta,id:3,title:'柜体维护',kind:'service',closed:false,basis:'hours',current:152,limit:150,
+            due:'2026-04-01',daysLeft:2,dueNow:true,history:[]},
+          {...meta,id:2,title:'维保合同',kind:'contract',closed:false,start:'2025-06-01',due:'2026-06-01',
+            dueNow:false,vendor:'本地维修班',history:[]},
+          {...meta,id:1,title:'使用手册',kind:'document',closed:false,bytes:4096,history:[]}
+        ]}]
+      }
       if (path==='/api/assets' && nfc && writer) {
         if (s.denied) return [s.denied,{}]
         const entry={siteId:'@current-station',code:'ZZ-107',name:'配电开关柜',category:'电气',areaId:'low',deviceId:'in1',
@@ -303,6 +317,35 @@ async function run(browser,width,height,writer,nfc=false) {
       await page.evaluate(t=>window.onHuinengScan(JSON.stringify(t),''),tag)
       await panel.getByText('配电开关柜').waitFor()
       assert.equal(s.reads.filter(p=>p==='/api/assets').length,3)
+      await action('维保档案').tap()
+      await panel.getByText(/超出 2 小时/).waitFor()
+      await panel.getByText('履历 · 1').tap()
+      await panel.getByText(/1.8 → 3.6 MΩ/).waitFor()
+      await panel.getByText(/PDF 2 KB/).waitFor()
+      await layout('care records')
+      await action('已到期 1').tap()
+      assert.doesNotMatch(await panel.innerText(),/绝缘电阻|合同|使用手册/)
+      await action('已到期 1').tap()
+      await panel.getByLabel('搜索维保档案').fill('本地维修班')
+      assert.match(await panel.innerText(),/维保合同/)
+      assert.doesNotMatch(await panel.innerText(),/柜体维护/)
+      s.offline=true
+      await action('刷新档案').tap()
+      await panel.getByText(/维保数据失效/).waitFor()
+      assert.match(await panel.innerText(),/维保合同/)
+      s.offline=false
+      s.wrongDevice=true
+      await action('刷新档案').tap()
+      await panel.getByText(/与当前设备不符/).waitFor()
+      assert.doesNotMatch(await panel.innerText(),/维保合同/)
+      s.wrongDevice=false
+      await action('刷新档案').tap()
+      await panel.getByText(/柜体维护/).waitFor()
+      s.careDenied=403
+      await action('刷新档案').tap()
+      await panel.getByText('无权读取维保档案').waitFor()
+      assert.doesNotMatch(await panel.innerText(),/柜体维护/)
+      assert.ok(s.reads.filter(p=>p.startsWith('/api/device-care')).every(p=>p==='/api/device-care?device=in1'))
     } else {
       assert.equal(await panel.count(),0)
       assert.equal(await $('#deviceAssets').count(),0)

@@ -576,6 +576,15 @@ public final class StationBridge {
                 reply(id, 403, error("无权查看本站设备档案。"));
                 return;
             }
+            if (path.startsWith(DEVICE_CARE)) {
+                if (!req.isNull("body")) throw new IllegalArgumentException();
+                String prefix = path.substring(DEVICE_CARE.length()) + ".";
+                if (!signedIn || !previous.viewDirectory || previous.visiblePoints == null ||
+                        previous.visiblePoints.stream().noneMatch(point -> point.startsWith(prefix))) {
+                    reply(id, 403, error("请核对设备查看权限与本站测点。"));
+                    return;
+                }
+            }
             if (path.startsWith(CALCULATED)) {
                 if (!req.isNull("body")) throw new IllegalArgumentException();
                 boolean list = CALCULATED.equals(path);

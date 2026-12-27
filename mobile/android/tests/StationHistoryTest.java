@@ -189,7 +189,12 @@ public final class StationHistoryTest {
                     exchange.getResponseHeaders().set("Set-Cookie", "huineng_session_api=" +
                             "k".repeat(43) + "; Path=/api; Max-Age=" + ("short".equals(name) ? 1 : 60) + "; HttpOnly");
                 }
-            } else if (path.equals("/api/telemetry")) response = "{\"source\":\"simulation\",\"points\":[]}";
+            } else if (path.equals("/api/telemetry")) response = "{\"source\":\"simulation\",\"points\":[{\"id\":\"in1.ia\"}]}";
+            else if (path.equals("/api/device-care")) {
+                check("GET".equals(exchange.getRequestMethod()) && exchange.getRequestHeaders().getFirst("X-Role") == null
+                        && "device=in1".equals(exchange.getRequestURI().getRawQuery()), "care metadata only");
+                response = "{\"device\":\"in1\",\"revision\":0,\"items\":[]}";
+            }
             else if (path.equals(StationPolicy.ALARMS)) response = "{\"events\":[{\"id\":\"simulation-1\","
                     + "\"pointId\":\"in1.ia\"},{\"id\":\"simulation-2\",\"pointId\":null}]}";
             else if (path.equals(StationPolicy.ASSETS)) {
@@ -330,6 +335,10 @@ public final class StationHistoryTest {
                 send(port, 548, calculated); expect(548, "sso".equals(name) ? 200 : 403);
                 send(port, 549, StationPolicy.ASSETS);
                 expect(549, "viewer".equals(name) || "sso".equals(name) ? 200 : 403);
+                send(port, 550, StationPolicy.DEVICE_CARE + "in1");
+                expect(550, "viewer".equals(name) || "sso".equals(name) ? 200 : 403);
+                send(port, 551, StationPolicy.DEVICE_CARE + "out1"); expect(551, 403);
+                send(port, 552, StationPolicy.DEVICE_CARE + "in1&file=1"); expect(552, 0);
                 if ("sso".equals(name)) { send(port, 268, StationPolicy.DEVICES); expect(268, 403); }
                 boolean read = !"outside".equals(name) && !"hidden".equals(name);
                 send(port, 239, orders); expect(239, read ? 200 : 403);

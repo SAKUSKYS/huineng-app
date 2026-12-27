@@ -212,6 +212,96 @@ window.fieldKit = (() => {
     const ids=new Set(points.map(p=>p.id.split('.')[0]))
     return ids.size===1 ? [...ids][0] : ''
   }
+  function careRecords(list,report) {
+    const labels={service:'保养',test:'试验',contract:'合同',document:'技术资料'}
+    const filters=el('div','fk-care-controls')
+    const rows=report.items
+    const count=rows.filter(row=>row.dueNow).length
+    const due=link('已到期 '+count,()=>{
+      due.setAttribute('aria-pressed',String(due.getAttribute('aria-pressed')!=='true'))
+      filter()
+    })
+    due.setAttribute('aria-pressed','false')
+    due.disabled=!count
+    const search=el('input')
+    search.placeholder='名称、单位或备注'
+    search.type='search'
+    search.setAttribute('aria-label','搜索维保档案')
+    search.oninput=filter
+    const content=el('div','fk-stack')
+    filters.append(search,due)
+    list.append(filters,el('small','','站点日期 '+report.today+' · '+rows.length+' 项'),content)
+    const pdf=row=>row.bytes>0?' · PDF '+Math.ceil(row.bytes/1024)+' KB':''
+    const stamp=row=>el('small','',row.actor+' · '+date(Date.parse(row.at),true)+pdf(row))
+    function record(row) {
+      const item=el('div','fk-item')
+      if(row.kind==='reading') item.append(el('strong','','累计读数 '+row.current))
+      else if(row.kind==='complete') {
+        const passed=row.result==='pass'
+        item.append(el('strong',passed?'ok':'warn',passed?'复核通过':'复核未通过'))
+        if (Number.isFinite(row.before) && Number.isFinite(row.after))
+          item.append(el('p','',row.measure+' · '+row.before+' → '+row.after+' '+row.unit))
+      } else item.append(el('strong','','已归档'))
+      if (row.note) item.append(el('p','',row.note))
+      item.append(stamp(row))
+      return item
+    }
+    function card(row) {
+      const block=el('section','fk-block fk-care-card')
+      const title=el('div','fk-line')
+      const state=row.closed?'已关闭':row.dueNow?'已到期':row.kind==='document'?'在档':'有效'
+      title.append(el('h3','grow',labels[row.kind]+' · '+row.title),el('strong',row.dueNow?'warn':'',state))
+      block.append(title)
+      if(row.vendor) block.append(el('p','',row.vendor+' · '+row.start+' 至 '+row.due))
+      else if(row.due) block.append(el('p','','截止 '+row.due+(!row.closed && row.daysLeft>0?' · 剩余 '+row.daysLeft+' 天':'')))
+      if (row.limit!=null) {
+        const unit=row.basis==='starts'?'次':'小时'
+        const distance=row.limit-row.current
+        const gauge=el('progress')
+        gauge.max=row.limit
+        gauge.value=Math.min(row.current,row.limit)
+        gauge.setAttribute('aria-label','累计读数')
+        const status=distance>0?'剩余 '+distance:distance===0?'已达阈值':'超出 '+(-distance)
+        block.append(el('p','',row.current+' / '+row.limit+' '+unit+' · '+status+(distance===0?'':' '+unit)),gauge)
+      }
+      if(row.note) block.append(el('p','',row.note))
+      block.append(stamp(row))
+      if(row.history.length) {
+        const details=el('details')
+        const summary=el('summary','','履历 · '+row.history.length)
+        details.append(summary)
+        const more=link('更多记录',append,'link')
+        let shown=0
+        function append() {
+          more.remove()
+          const end=Math.min(shown+10,row.history.length)
+          while(shown<end) details.append(record(row.history[shown++]))
+          if (end<row.history.length) details.append(more)
+        }
+        details.ontoggle=()=>{if (details.open && !shown) append()}
+        block.append(details)
+      }
+      return block
+    }
+    function filter() {
+      const query=search.value.trim().toLowerCase()
+      const overdue=due.getAttribute('aria-pressed')==='true'
+      const hits=rows.filter(row=>(!overdue || row.dueNow) &&
+        [row.title,row.vendor,row.note,labels[row.kind]].join(' ').toLowerCase().includes(query))
+      content.replaceChildren()
+      if (hits.length===0) content.append(el('p','fk-empty',rows.length?'暂无匹配记录':'暂无维保档案'))
+      const more=link('加载更多',append,'link')
+      let index=0
+      function append() {
+        more.remove()
+        for (const row of hits.slice(index,index+8)) content.append(card(row))
+        index+=8
+        if(index<hits.length) content.append(more)
+      }
+      append()
+    }
+    filter()
+  }
   function assets(v) {
     const points=()=>deviceRows().get(v.id)||[]
     const key=deviceKey(points())
@@ -219,6 +309,21 @@ window.fieldKit = (() => {
     if (!matches()) return v.hint('暂无关联设备编码。')
     const status=el('section','fk-block')
     const list=el('div','fk-stack')
+    const tabs=el('div','fk-care-tabs')
+    let mode='assets', received=0
+    const inventory=link('资产信息',()=>switchMode('assets'))
+    const care=link('维保档案',()=>switchMode('care'))
+    inventory.setAttribute('aria-pressed','true')
+    care.setAttribute('aria-pressed','false')
+    tabs.append(inventory,care)
+    function switchMode(next) {
+      if(next===mode || refresh.disabled) return
+      mode=next
+      received=0
+      inventory.setAttribute('aria-pressed',String(mode==='assets'))
+      care.setAttribute('aria-pressed',String(mode==='care'))
+      load()
+    }
     const actions=el('div','fk-line')
     const refresh=link('刷新档案',load,'link')
     actions.append(link('设备实况',reset))
@@ -226,7 +331,7 @@ window.fieldKit = (() => {
       actions.append(link('运维履历',()=>{reset();window.duty.open('journal',v.id)},'link'))
     }
     actions.append(refresh)
-    v.body.append(status,actions,list)
+    v.body.append(status,actions,tabs,list)
     v.sync=()=>{
       if (!matches()) return reset()
       const rows=points()
@@ -238,11 +343,33 @@ window.fieldKit = (() => {
     }
     async function load() {
       if (!matches() || refresh.disabled) return
-      refresh.disabled=true
+      v.hint('')
+      refresh.disabled=inventory.disabled=care.disabled=true
+      if(mode==='care') {
+        if(!received) list.replaceChildren(el('small','','读取中…'))
+        const result=await station.request(origin,'device-care?device='+encodeURIComponent(key))
+        if(!current(v) || !matches()) return
+        refresh.disabled=inventory.disabled=care.disabled=false
+        if(result.status===401) {clear();entry('credentials','会话已过期，请重新登录。');return}
+        if(received && (!result.status || result.status>=500))
+          return v.hint('维保数据失效 · 最近接收 '+date(received,true))
+        received=0
+        list.replaceChildren()
+        if(result.status!==200) return v.hint(result.status===404?'本站未开放维保档案':
+          result.status===403?'无权读取维保档案':'暂时无法读取维保档案')
+        const report=result.data
+        if(report?.device!==key || !Array.isArray(report.items) || report.items.length>2000 ||
+          report.items.some(row=>!['service','test','contract','document'].includes(row?.kind) ||
+            !Array.isArray(row.history) || row.history.some(r=>r?.parent!==row.id)))
+          return v.hint('维保档案与当前设备不符')
+        received=Date.now()
+        careRecords(list,report)
+        return
+      }
       list.replaceChildren(el('small','','读取中…'))
       const data=await read(v,'assets')
       if (!current(v) || !matches()) return
-      refresh.disabled=false
+      refresh.disabled=inventory.disabled=care.disabled=false
       list.replaceChildren()
       if (!data) return
       const device=Array.isArray(data.devices) && data.devices.find(d=>d?.id===key)
