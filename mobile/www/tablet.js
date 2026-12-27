@@ -6,6 +6,46 @@ window.tablet = (() => {
   let wide, large, chosenId = null, scene, deck, importer, generation = 0, groups = new Map()
   let locating = false, automatic = false, faults = [], highlights = new Map(), unplaced = []
   const docked = () => !!(wide && ['points','alarms','devices'].includes(tab) && selected && selected.kind !== 'switch' && selected.kind !== 'collection' && selected.kind !== 'patrol')
+  let divider, fraction, dragging
+  const minPane=390
+  const maxPane=()=>Math.floor(Math.min(innerWidth-570,innerWidth*.62))
+  function paneWidth(px) {
+    if (!docked() || maxPane()<minPane) return
+    const requested=px ?? (fraction?fraction*innerWidth:Math.min(620,innerWidth*.4))
+    const width=Math.round(Math.min(maxPane(),Math.max(minPane,requested)))
+    if (px!=null) fraction=width/innerWidth
+    document.body.style.setProperty('--dock',width+'px')
+    divider.setAttribute('aria-valuemax',maxPane())
+    divider.setAttribute('aria-valuenow',width)
+    divider.setAttribute('aria-valuetext','详情宽度 '+Math.round(width/innerWidth*100)+'%')
+  }
+  function startDivider() {
+    divider=el('div','dock-divider')
+    divider.tabIndex=0
+    divider.title='拖动调整分栏，双击复位'
+    divider.setAttribute('role','separator')
+    divider.setAttribute('aria-label','调整详情宽度')
+    divider.setAttribute('aria-controls','sheet')
+    divider.setAttribute('aria-orientation','vertical')
+    divider.setAttribute('aria-valuemin',minPane)
+    $('overlay').prepend(divider)
+    divider.onpointerdown=e=>{
+      if (!e.isPrimary || e.button!==0 || !docked()) return
+      dragging={id:e.pointerId,x:e.clientX,width:$('overlay').offsetWidth}
+      divider.setPointerCapture(e.pointerId)
+    }
+    divider.onpointermove=e=>{
+      if (dragging?.id===e.pointerId) paneWidth(dragging.width+dragging.x-e.clientX)
+    }
+    divider.onlostpointercapture=()=>{dragging=null}
+    divider.ondblclick=()=>{fraction=null;paneWidth()}
+    divider.onkeydown=e=>{
+      if (e.key==='Enter') {fraction=null;paneWidth();return}
+      const value=$('overlay').offsetWidth
+      const width={ArrowLeft:value+24,ArrowRight:value-24,Home:minPane,End:maxPane()}[e.key]
+      if (width!=null) {e.preventDefault();paneWidth(width)}
+    }
+  }
   const isModel = id => /^(in1|out[1-4]|hv-(in|spare|t1|pt)|(?:pv|ess)[1-9]\d{0,3})$/.test(id)
 
   // Match by a complete point ID. A device-only alarm is safe to place only
@@ -107,6 +147,9 @@ window.tablet = (() => {
     $('overlay').classList.toggle('patrol', selected?.kind==='patrol')
     const modal = !!selected && !split
     document.body.classList.toggle('docked',split)
+    divider.hidden=!split || maxPane()<=minPane
+    if (split) paneWidth()
+    else document.body.style.removeProperty('--dock')
     $('sheet').setAttribute('aria-modal',String(modal))
     $('monitor').inert = modal
     if (modal) $('monitor').setAttribute('aria-hidden','true')
@@ -146,11 +189,14 @@ window.tablet = (() => {
     if (was !== large && feed) render()
   }
   function start() {
+    startDivider()
     resize()
     window.addEventListener('resize',resize)
     window.addEventListener('orientationchange',resize)
   }
   function reset() {
+    dragging=fraction=null
+    document.body.style.removeProperty('--dock')
     generation++
     scene?.dispose()
     scene = null

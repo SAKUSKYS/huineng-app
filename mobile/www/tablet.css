@@ -41,6 +41,16 @@
 .tablet #overlay { padding:20px }
 .tablet.docked #monitor { margin-right:var(--dock) }
 .tablet.docked #overlay { left:auto; width:var(--dock); padding:0; background:transparent }
+.dock-divider { display:none }
+.tablet.docked .dock-divider {
+  display:grid; place-items:center; position:absolute; left:-20px; top:calc(50% - 48px); z-index:3;
+  width:40px; height:96px; touch-action:none; cursor:col-resize; user-select:none
+}
+.dock-divider::before {
+  content:""; width:5px; height:60px; border-radius:6px; background:var(--muted); opacity:.65;
+  box-shadow:0 0 0 3px var(--surface)
+}
+.dock-divider:is(:active,:focus-visible,:hover)::before { background:var(--accent); opacity:1 }
 .tablet.docked #sheet { border-left:1px solid #294365; border-radius:0; height:100%; width:100%; max-width:none; max-height:100%; box-shadow:none }
 .tablet.docked #sheet header { min-height:67px }
 .tablet.docked #detailInfo .row { min-height:58px }

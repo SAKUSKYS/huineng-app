@@ -7,8 +7,11 @@ window.watchDesk = (() => {
   const titles = {wall:'值守看板',edit:'自定义看板',compare:'设备对比'}
   const colors = ['#86c3ff','#56d8bd','#ffbe7a','#c9acff']
   const maximum = 6
+  const pageLimit = 5
+  const durations = [[0,'手动翻页'],[15,'15 秒轮播'],[30,'30 秒轮播'],[60,'60 秒轮播'],[120,'2 分钟轮播']]
   const history = new Map()
   let view, layout, layoutSite, clock, resize, drawing, awake = false
+  let page=0, seconds=0
 
   const hostId = id => id.split('.')[0]
   const numeric = p => !p.id.endsWith('.s')
@@ -48,29 +51,38 @@ window.watchDesk = (() => {
     if (layoutSite===key) return
     layoutSite = key
     layout = null
+    page=seconds=0
     if (sample) return
     try {
       const prefs = JSON.parse(window.HuinengNative.getPreference('wall'))
-      const items = prefs?.items
-      if (prefs?.site===key && Array.isArray(items) && items.length && items.length<=maximum &&
-        items.every(item=>item && Object.hasOwn(kinds,item.kind) && typeof item.id==='string' &&
-          item.id.length>0 && item.id.length<=128)) layout = items
+      if (prefs?.site!==key) return
+      // Keep items as the first page so single-page installations can read it.
+      const pages = [{name:prefs.name,items:prefs.items},...(prefs.more || [])]
+      if (pages.length>pageLimit || pages.some(p=>!Array.isArray(p.items) || !p.items.length ||
+        p.items.length>maximum || !p.items.every(item=>item && Object.hasOwn(kinds,item.kind) &&
+          typeof item.id==='string' && item.id.length>0 && item.id.length<=128))) return
+      layout = pages.map((p,i)=>({name:typeof p.name==='string' && p.name.trim()?p.name.slice(0,16):'看板 '+(i+1),items:p.items}))
+      if (durations.some(([s])=>s===prefs.seconds)) seconds=prefs.seconds
     } catch (_) { /* A fresh installation starts with the station defaults. */ }
   }
   function save() {
-    const items = view.draft
-    if (!items.length) return
+    const pages = view.pages.map((p,i)=>({name:p.name.trim() || '看板 '+(i+1),items:p.items}))
+    if (pages.some(p=>!p.items.length)) return
+    const interval=pages.length>1?view.seconds:0
     if (!sample) {
       let saved = false
       try {
-        saved = window.HuinengNative.putPreference('wall',JSON.stringify({site:layoutSite,items})) === true
+        saved = window.HuinengNative.putPreference('wall',JSON.stringify({site:layoutSite,
+          ...pages[0],more:pages.slice(1),seconds:interval})) === true
       } catch (_) {}
       if (!saved) {
         $('wdMessage').textContent = '保存失败，请重试'
         return
       }
     }
-    layout = items.slice()
+    layout = pages
+    page=view.page
+    seconds=interval
     open('wall')
   }
   function wallMode(enabled) {
@@ -118,7 +130,13 @@ window.watchDesk = (() => {
     header.append(brand)
     if (kind==='wall') {
       const time = el('time','wd-time')
-      const tick = () => { time.textContent = date(Date.now()) }
+      const tick = () => {
+        const now=Date.now()
+        time.textContent = date(now)
+        if (!seconds || !view?.next || view.paused || layout?.length<2) return
+        if (document.hidden || feed?.error || !view.points?.size) view.next=now+seconds*1000
+        else if (now>=view.next) turnPage(1)
+      }
       tick()
       clock = setInterval(tick,1000)
       header.append(time,control('自定义','home',()=>open('edit')))
@@ -185,7 +203,10 @@ window.watchDesk = (() => {
     readLayout()
     if (oldSite!==layoutSite) {
       history.clear()
-      view.draft = view.ids = null
+      view.pages = view.ids = null
+      view.next=0
+      view.paused=false
+      view.dialog.querySelector('.wd-pages')?.remove()
     }
     if (view.kind==='edit') {
       if (changed) editor()
@@ -205,11 +226,82 @@ window.watchDesk = (() => {
     redraw()
   }
 
+  function turnPage(step) {
+    if (view?.kind!=='wall' || !layout?.length) return
+    page=(page+step+layout.length)%layout.length
+    view.signature=null
+    update()
+  }
+  function pageBar() {
+    view.dialog.querySelector('.wd-pages')?.remove()
+    const bar=el('div','wd-pages')
+    view.body.before(bar)
+    return bar
+  }
+  function editPages() {
+    const bar=pageBar()
+    const pages=view.pages
+    const dropdown=picker('值守页面',pages.map((p,i)=>[i,(i+1)+' · '+p.name]),view.page,index=>{
+      view.page=Number(index)
+      editor()
+    })
+    const title=el('input')
+    title.setAttribute('aria-label','看板名称')
+    title.placeholder='看板名称'
+    title.maxLength=16
+    title.value=pages[view.page].name
+    title.oninput=()=>{
+      pages[view.page].name=title.value
+      dropdown.options[view.page].text=(view.page+1)+' · '+title.value
+    }
+    const add=control('新建页','plus',()=>{
+      view.page=pages.length
+      pages.push({name:'看板 '+(view.page+1),items:[]})
+      editor()
+    })
+    add.disabled=pages.length>=pageLimit || pages.some(p=>!p.items.length)
+    const remove=control('删除页',null,()=>{
+      if (remove.textContent==='删除页') {remove.textContent='确认删除';return}
+      pages.splice(view.page,1)
+      view.page=Math.min(view.page,pages.length-1)
+      editor()
+    })
+    remove.disabled=pages.length===1
+    const interval=picker('轮播间隔',durations,view.seconds,value=>{view.seconds=Number(value)})
+    interval.disabled=pages.length===1
+    const name=el('label','wd-page-name','页名')
+    name.append(title)
+    bar.append(dropdown,name,add,remove,interval)
+  }
+  function wallPages() {
+    if (!layout || layout.length<2) return
+    const bar=pageBar()
+    const previous=control('','back',()=>turnPage(-1))
+    const next=control('','next',()=>turnPage(1))
+    previous.setAttribute('aria-label','上一页看板')
+    next.setAttribute('aria-label','下一页看板')
+    bar.append(el('strong','',layout[page].name),previous,el('small','',(page+1)+' / '+layout.length),next)
+    if (!seconds) return
+    view.next=Date.now()+seconds*1000
+    const pause=control(view.paused?'继续轮播':'暂停轮播',null,()=>{
+      view.paused=!view.paused
+      view.next=Date.now()+seconds*1000
+      pause.textContent=view.paused?'继续轮播':'暂停轮播'
+    })
+    bar.append(pause)
+  }
+
   // Edit the same ordered tiles that will appear on the wall. Never replace
   // a saved, now-unavailable ID with a different point on a refreshed list.
   function editor() {
     const {body,devices,points} = view
-    const items = view.draft ||= (layout || defaults(devices)).slice()
+    if (!view.pages) {
+      view.page=page
+      view.seconds=seconds
+      view.pages=layout?.map(p=>({name:p.name,items:p.items.slice()})) || [{name:'看板 1',items:defaults(devices)}]
+    }
+    editPages()
+    const items = view.pages[view.page].items
     const list = el('div','wd-items')
     const panel = el('div','wd-config')
     const form = el('div','wd-picker')
@@ -217,7 +309,7 @@ window.watchDesk = (() => {
     message.setAttribute('role','status')
     const apply = control('保存并值守',null,save,'wd-primary')
     const reset = control('恢复推荐','refresh',()=>{
-      view.draft = defaults(devices)
+      items.splice(0,items.length,...defaults(devices))
       editor()
     })
     const title = el('div','wd-row')
@@ -245,7 +337,7 @@ window.watchDesk = (() => {
       list.append(row)
     })
     if (!items.length) list.append(el('p','empty','请选择看板内容'))
-    apply.disabled = !items.length
+    apply.disabled = view.pages.some(p=>!p.items.length)
     const modes = el('div','wd-modes')
     let kind = view.tileKind || 'curve'
     let device = devices.has(view.device) ? view.device : devices.keys().next().value
@@ -301,7 +393,8 @@ window.watchDesk = (() => {
     return item
   }
   function wall() {
-    const items = layout || defaults(view.devices)
+    const items = layout?.[page]?.items || defaults(view.devices)
+    wallPages()
     const body = view.body
     body.dataset.size = items.length
     view.tiles = items.map(({kind,id})=>{
