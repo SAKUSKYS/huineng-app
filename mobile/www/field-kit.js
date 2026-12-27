@@ -35,7 +35,7 @@ window.fieldKit = (() => {
   function open(kind,id) {
     if (active?.dirty || active?.saving || !feed || !session || !titles[kind]) return
     if (kind==='handover' && !window.workOrders.canRead()) return
-    if (kind==='drafts' && !window.inspections.canRead()) return
+    if (kind==='drafts' && !canDraft()) return
     if (kind==='sessions' && !canManageSessions()) return
     reset()
     const page=el('dialog','fk-page')
@@ -65,6 +65,7 @@ window.fieldKit = (() => {
   }
   function sync() {
     if (active?.epoch!==epoch) { if (active) reset(); return }
+    if (active.kind==='drafts' && !canDraft()) return reset()
     active?.sync?.()
   }
   async function read(v,path,body) {
@@ -382,26 +383,56 @@ window.fieldKit = (() => {
     return p && row.id===p.id && row.revision===p.revision && row.checklist===p.checklist && row.device===p.device
   }
   function getDraft(p) { return savedDrafts()?.find(row=>match(row,p)) }
+  function draftCount(rows=savedDrafts()) {
+    const button=$('ipDrafts')
+    const pending=rows?.filter(r=>r.pending).length
+    button.hidden=!rows?.length
+    button.classList.toggle('pending',!!pending)
+    button.textContent=pending?'待核回执 '+pending:rows?.length?'巡检草稿 '+rows.length:''
+  }
+  function storeDrafts(rows) {
+    if (!canDraft() || rows.length>40) return false
+    const ok=native.putPreference('drafts',rows.length?JSON.stringify(rows):'')
+    if (ok) draftCount(rows)
+    return ok
+  }
   function removeDraft(id,revision) {
     if (!canDraft()) return false
     const rows=savedDrafts()
     if (!rows) return false
     const keep=rows.filter(row=>row.id!==id || row.revision!==revision)
-    return keep.length===rows.length || native.putPreference('drafts',keep.length?JSON.stringify(keep):'')
+    return keep.length===rows.length || storeDrafts(keep)
   }
-  function saveDraft(p,answers,note,offlineAt) {
+  function saveDraft(p,answers,note,offlineAt,pending) {
     if (!canDraft()) return false
     const {id,revision,checklist,name,device}=p
-    const rows=savedDrafts()?.filter(row=>row.id!==id || row.revision!==revision)
-    if (!rows) return false
-    rows.unshift({id,revision,checklist,name,device,at:Date.now(),answers,note,offlineAt})
-    return rows.length<=40 && native.putPreference('drafts',JSON.stringify(rows))
+    const before=savedDrafts()
+    if (!before || before.some(row=>row.id===id && row.revision===revision && row.pending)) return false
+    const rows=before.filter(row=>row.id!==id || row.revision!==revision)
+    rows.unshift({id,revision,checklist,name,device,at:Date.now(),answers,note,offlineAt,pending})
+    return storeDrafts(rows)
+  }
+  function releaseDraft(p) {
+    const rows=savedDrafts()
+    const row=rows?.find(r=>match(r,p))
+    if (!row?.pending) return false
+    delete row.pending
+    return storeDrafts(rows)
+  }
+  function checkReceipt(row,records) {
+    // A lost reply has no request ID. Even a matching record requires human review.
+    const req=row.pending
+    return records.filter(r=>r.planId===row.id && r.device===row.device && r.planName===row.name &&
+      r.checklist===row.checklist && r.dueAt===req.dueAt && r.result===req.result &&
+      r.note===req.note && (!req.actor || req.actor===r.actor))
   }
   function drafts(v) {
     const api=window.inspections
     const rows=savedDrafts()
     v.body.replaceChildren()
+    v.hint('')
     if (!rows) return v.hint('本机草稿暂时无法读取，已保留原文件。')
+    rows.sort((a,b)=>Number(!!b.pending)-Number(!!a.pending))
     if (!rows.length) v.body.append(el('p','fk-empty',canDraft()?'暂无巡检草稿':'当前账号或设备无法保存草稿'))
     for (const row of rows) {
       const block=el('section','fk-block')
@@ -416,25 +447,47 @@ window.fieldKit = (() => {
       })
       if (row.note) details.append(el('p','',row.note))
       const line=el('div','fk-line')
+      const receipt=el('div','fk-stack')
+      if (row.pending) block.append(el('strong','warn','提交结果待核对'))
       const remove=link('删除',()=>{
         if (remove.textContent==='删除') { remove.textContent='确认删除';return }
         if (!removeDraft(row.id,row.revision)) return v.hint('无法删除本机草稿。')
         drafts(v)
       },'link')
-      line.append(link('核对补交',async()=>{
+      line.append(link(row.pending?'核对回执':'核对补交',async()=>{
         if (v.saving || !canDraft()) return
         if (api.busy) return v.hint('巡检数据正在更新，请稍后核对。')
+        receipt.replaceChildren()
+        v.hint('')
         v.body.inert=true
         try { await api.reload() } finally { v.body.inert=false }
-        if (!current(v)) return
+        if (!current(v) || !canDraft()) return
         const plan=api.plan(row.id)
         if (api.blocked() || !api.data.received) return v.hint('请在恢复连接后核对计划。')
+        if (row.pending) {
+          const candidates=checkReceipt(row,api.data.records)
+          if (candidates.length) {
+            receipt.append(el('strong','ok','找到内容相符的巡检记录'))
+            for (const r of candidates) {
+              receipt.append(el('p','',r.id+' · '+r.actor+' · '+date(r.executedAt,true)),
+                link('查看记录',()=>{reset();openSheet('visit',r.id)},'link'))
+            }
+            return
+          }
+        }
         if (!match(row,plan) || !plan.active) return v.hint('计划已变更或停用，已保留原记录供核对。')
-        reset()
-        openSheet('plan',row.id)
-        $('ipRun')?.click()
+        const resume=()=>{
+          if (!current(v) || !canDraft() || api.blocked() || !match(row,api.plan(row.id)))
+            return v.hint('请重新核对计划。')
+          if (row.pending && !releaseDraft(plan)) return v.hint('本机草稿更新失败。')
+          reset()
+          openSheet('plan',row.id)
+          $('ipRun')?.click()
+        }
+        if (!row.pending) return resume()
+        receipt.append(el('p','','原计划未变，暂未查到相符记录。'),link('重新核对内容',resume))
       }),remove)
-      block.append(details,line)
+      block.append(details,line,receipt)
       v.body.append(block)
     }
   }
@@ -547,6 +600,6 @@ window.fieldKit = (() => {
     }
     load()
   }
-  return {open,reset,back,sync,photo,scanned,canDraft,getDraft,removeDraft,saveDraft,canManageSessions,
+  return {open,reset,back,sync,photo,scanned,canDraft,getDraft,removeDraft,saveDraft,releaseDraft,draftCount,canManageSessions,
     isBusy:()=>!!(active?.dirty || active?.saving)}
 })()

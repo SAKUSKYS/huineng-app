@@ -26,7 +26,9 @@
 #ipFilters .lookup { margin:0 }
 #ipFilters input { font-size:14px; padding-left:36px }
 #ipFilters .lookup span { left:10px }
-.ip-caption { color:var(--muted); min-height:44px; font-size:12px }
+.ip-caption { flex-wrap:wrap; row-gap:0; color:var(--muted); min-height:44px; font-size:12px }
+.ip-caption #ipDrafts { margin-left:auto }
+.ip-caption #ipDrafts.pending { color:var(--alarm) }
 .ip-caption button { flex:none }
 .ip-week { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); margin:0 0 10px; gap:4px }
 .ip-week button { display:grid; gap:2px; color:var(--muted); border-radius:9px; background:var(--surface); font-size:12px; padding:6px 0 }

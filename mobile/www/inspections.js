@@ -11,7 +11,7 @@ window.inspections = (() => {
   let state=initial(), view='plans', phase='all', limit=40, day='', sequence=0
   let loading=false, writing=false, currentDay=''
   const canRead = ()=>sitePermission('inspections.view')
-  const canWrite = ()=>canRead() && !session.user?.sso &&
+  const canWrite = ()=>canRead() && !state.denied && !session.user?.sso &&
     (localOperator() || session.user?.permissions?.includes('inspections.manage'))
   const blocked = ()=>loading || writing || window.workOrders.busy || window.workOrders.offline() || !!state.problem
   const record = id=>state.records.find(r=>r.id===id)
@@ -74,6 +74,8 @@ window.inspections = (() => {
     clearFilters()
     devices('')
     for (const id of ['ipStats','ipCount','ipList']) $(id).replaceChildren()
+    $('ipDrafts').hidden=true
+    $('ipDrafts').textContent=''
   }
   function setView(next) {
     view = next
@@ -93,6 +95,7 @@ window.inspections = (() => {
   function start() {
     $('newPlan').onclick = ()=>create($('ipDevice').value,$('newPlan'))
     $('ipReload').onclick = reload
+    $('ipDrafts').onclick = ()=>window.fieldKit.open('drafts')
     $('ipClear').onclick = ()=>{ clearFilters(); renderList() }
     $('ipDevice').onchange = $('ipSearch').oninput = ()=>{ limit=40; renderList() }
     for (const b of $('ipModes').children) b.onclick = ()=>setView(b.dataset.view)
@@ -238,11 +241,14 @@ window.inspections = (() => {
     } else {
       if (statuses.includes(403) || statuses.includes(404)) {
         reset()
+        state.denied=true
+        window.fieldKit.sync()
         if (['plan','visit','newPlan'].includes(selected?.kind)) closeSheet()
       }
       state.problem = statuses.includes(403) ? '无巡检查看权限' : statuses.includes(404) ? '本站未开放巡检' :
         statuses.includes(0) ? '巡检连接中断' : '巡检数据不可用'
     }
+    window.fieldKit.draftCount()
     renderList()
     if (selected) details()
   }

@@ -47,6 +47,7 @@ function station(writer) {
       if (path==='/api/telemetry') return [200,{...fixture.telemetry,timestamp:Date.now()}]
       if (path==='/api/alarms') return [200,fixture.alarms]
       if (path.startsWith('/api/history?')) return [403,{}]
+      if (path===plans && s.revoked) return [403,{}]
       if (path===plans) return [200,{plans:[plan],devices:[device]}]
       if (path===visits) return [200,{records,devices:[device]}]
       if (path===orders) return [200,{orders:[order],devices:[device]}]
@@ -56,12 +57,15 @@ function station(writer) {
     }
     if (writer && method==='POST' && path===plans+'/execute') {
       if (body.id!==plan.id || plan.revision!==body.revision) return [409,{error:'计划已变更'}]
+      if (s.drop==='request') return [0,{}]
+      if (s.reject) return [400,{error:'请核对巡检内容'}]
       const executedAt = Date.now()
-      const next = {...record,id:'IR-000002',executedAt,note:body.note,result:body.result,dueAt:plan.nextDue}
+      const next = {...record,id:'IR-'+String(records.length+1).padStart(6,'0'),executedAt,note:body.note,result:body.result,dueAt:plan.nextDue}
       records.unshift(next)
       plan.revision++
       plan.lastRun = executedAt
       plan.nextDue += 86400000
+      if (s.drop==='response') return [0,{}]
       return [201,{plan,record:next}]
     }
     for (const {id} of [...records,order]) {
@@ -193,12 +197,14 @@ async function run(browser,width,height,writer) {
     } else await page.evaluate(id=>window.onHuinengSessionExpired(id),s.loginId)
     await $('#credentials').waitFor()
     assert.equal(await panel.count(),0)
+    assert.equal(await $('#ipDrafts').textContent(),'')
     assert.equal(await $('#account').textContent(),'')
     assert.equal(await $('#monitor').isVisible(),false)
     s.sso=true
     await page.reload()
     await tap('nav [data-tab=profile]')
     assert.equal(await $('#accountSessions').count(),0)
+    assert.equal(await $('#accountDrafts').count(),0)
   }
   async function scanner() {
     await tap('nav [data-tab=devices]')
@@ -290,12 +296,12 @@ async function run(browser,width,height,writer) {
     await rows.first().locator('[data-answer=normal]').tap()
     await rows.last().locator('[data-answer=abnormal]').tap()
     await noteInput.fill(note)
+    await page.evaluate(()=>{ window.mockKit.full=true })
     s.offline = true
     await poll()
     assert.equal(await $('#ipSave').isDisabled(),true)
     const before = s.writes.length
     await layout('draft')
-    await page.evaluate(()=>{ window.mockKit.full=true })
     await tap('#saveDraft')
     await $('#ipForm').getByText(/保存失败/).waitFor()
     assert.deepEqual(await draftList(),[])
@@ -318,6 +324,65 @@ async function run(browser,width,height,writer) {
     assert.equal(await noteInput.inputValue(),note)
     assert.deepEqual(await $('#ipForm [aria-pressed=true][data-answer]').evaluateAll(
       buttons=>buttons.map(b=>b.dataset.answer)),['normal','abnormal'])
+  }
+  async function lostReceipt() {
+    const before=s.writes.length
+    const count=s.records.length
+    await tap('#ipList [data-plan]')
+    await tap('#ipRun')
+    s.offline=true
+    await poll()
+    const rows=$('#ipForm .ip-check')
+    await rows.first().locator('[data-answer=normal]').tap()
+    await rows.last().locator('[data-answer=abnormal]').tap()
+    await noteInput.fill(note)
+    await $('#ipForm').getByText(/已存本机/).waitFor()
+    assert.equal((await draftList())[0].note,note)
+    await tap('#close')
+    await $('#overlay').waitFor({state:'hidden'})
+    s.offline=false
+    await poll()
+    await $('#ipDrafts').getByText(/草稿 1/).waitFor()
+    await tap('#ipDrafts')
+    await action('核对补交').tap()
+    await restored()
+    s.reject=true
+    await tap('#ipSave')
+    await $('#ipFeedback').getByText(/请核对巡检内容/).waitFor()
+    assert.equal((await draftList())[0].pending,undefined)
+    s.reject=false
+    s.drop='request'
+    await tap('#ipSave')
+    await $('#ipFeedback').getByText(/未确认/).waitFor()
+    assert.equal((await draftList())[0].pending.actor,actor)
+    assert.equal(await $('#ipSave').isDisabled(),true)
+    await tap('#close')
+    await tap('#ipList [data-plan]')
+    await tap('#ipRun')
+    await action('核对回执').tap()
+    await action('重新核对内容').tap()
+    await restored()
+    assert.equal(s.writes.length,before+2)
+    s.drop='response'
+    await tap('#ipSave')
+    await $('#ipFeedback').getByText(/未确认/).waitFor()
+    await tap('#close')
+    await tap('#ipDrafts')
+    await action('核对回执').tap()
+    await panel.getByText(/内容相符/).waitFor()
+    assert.equal(await action('重新核对内容').count(),0)
+    await layout('lost receipt')
+    await action('查看记录').tap()
+    await $('#visitPhotos').waitFor()
+    await tap('#close')
+    await tap('#ipDrafts')
+    await action('删除').tap()
+    await action('确认删除').tap()
+    await back()
+    assert.deepEqual(await draftList(),[])
+    assert.equal(s.writes.length,before+3)
+    assert.equal(s.records.length,count+1)
+    s.drop=''
   }
   try {
     await page.goto(base+'index.html')
@@ -363,8 +428,9 @@ async function run(browser,width,height,writer) {
       assert.deepEqual(s.writes,[])
       return
     }
-    const before = s.writes.length
     await tap('#inspectionsTab')
+    await lostReceipt()
+    const before = s.writes.length
     await saveDraft()
     s.plan.revision++
     s.plan.checklist = '新检查项目'
@@ -377,7 +443,11 @@ async function run(browser,width,height,writer) {
     assert.equal(await $('#ipForm').count(),0)
     assert.equal((await draftList()).length,1)
     assert.equal(s.writes.length,before,'changed plan was submitted')
-    await back()
+    s.revoked=true
+    await action('核对补交').tap()
+    await panel.waitFor({state:'hidden'})
+    assert.equal(await page.evaluate(()=>window.fieldKit.canDraft()),false)
+    assert.equal((await draftList()).length,1)
     await sessions()
   } finally {
     await page.close()
