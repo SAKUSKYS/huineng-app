@@ -294,6 +294,7 @@ window.fieldKit = (() => {
     select.setAttribute('aria-label','照片类型')
     const stamp=el('small')
     const pick=fromAlbum=>{
+      if (v.dirty) return v.hint('请先完成当前照片上传或取消。')
       if (!tools?.photo) return v.hint('本机未提供拍照功能。')
       if (v.saving) return
       v.token=++sequence
@@ -307,6 +308,7 @@ window.fieldKit = (() => {
       img.alt=title
       img.src='data:image/jpeg;base64,'+data
       selected.replaceChildren(img)
+      return img
     }
     const render=data=>{
       if (data?.id!==v.id || !Array.isArray(data.photos)) return v.hint('照片列表无效。')
@@ -338,15 +340,21 @@ window.fieldKit = (() => {
       if (data) { v.hint('');render(data) }
     }
     v.preview=data=>{
-      image(data,'待上传')
+      if (!service.canWrite() || v.saving || v.dirty) return
+      const markup=window.photoMarkup.mount(selected,image(data,'待上传'),data)
+      v.hint('')
       v.dirty=true
       const submit=link('确认上传',async()=>{
-        if (v.saving || !service.canWrite() || window.workOrders.offline()) return v.hint('请在联网后上传。')
+        if (!current(v) || v.saving || !v.dirty || !service.canWrite()) return
+        if (window.workOrders.offline()) return v.hint('请在联网后上传。')
+        let jpeg
+        try { jpeg=markup.encode() } catch { jpeg=null }
+        if (!jpeg) return v.hint('照片尚未就绪或压缩失败，请重新选择。')
         v.saving=true
         v.loadId=++sequence
         reload.disabled=false
         selected.inert=actions.inert=true
-        const result=await read(v,path,{id:v.id,stage:select.value,image:data})
+        const result=await read(v,path,{id:v.id,stage:select.value,image:jpeg})
         v.saving=false
         selected.inert=actions.inert=false
         if (result && result.id===v.id) {
@@ -355,8 +363,10 @@ window.fieldKit = (() => {
           v.hint('已上传',true)
         }
       })
-      function cancel() { v.dirty=v.leave=false;v.exit.textContent='返回';selected.replaceChildren() }
-      selected.append(link('取消',cancel,'link'),submit)
+      function cancel() { v.dirty=v.leave=false;v.exit.textContent='返回';selected.replaceChildren();v.hint('') }
+      const footer=el('div','pm-footer')
+      footer.append(link('取消',cancel,'link'),markup.toggle,submit)
+      selected.append(footer)
     }
     load()
   }

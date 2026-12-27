@@ -1,0 +1,25 @@
+.pm-frame {
+  display:inline-block; position:relative; max-width:100%; vertical-align:top;
+  user-select:none; -webkit-user-select:none; -webkit-touch-callout:none;
+}
+.fk-preview .pm-frame img { max-height:42vh; margin:0; pointer-events:none }
+.pm-frame canvas { position:absolute; inset:0; width:100%; height:100%; pointer-events:none }
+.pm-frame canvas.active { touch-action:none; pointer-events:auto; cursor:crosshair }
+.pm-summary { display:block; color:var(--muted); line-height:1.6; padding:8px 0 2px }
+.pm-tools { display:grid; gap:6px; margin-top:10px; padding:8px; background:var(--surface); border-radius:10px }
+.pm-actions,.pm-palette,.pm-footer { display:flex; align-items:center; gap:6px }
+.pm-actions { flex-wrap:wrap }
+.pm-actions>button { flex:1; min-height:44px; border-radius:6px }
+.pm-actions>button[aria-pressed=true] { color:var(--accent); background:#204a76; font-weight:600 }
+.pm-palette { gap:0 }
+.pm-palette button { width:44px; height:44px; display:grid; place-items:center; padding:0 }
+.pm-palette button::before { content:""; width:20px; height:20px; border-radius:50%; background:var(--ink-color) }
+.pm-palette button[aria-pressed=true]::before { outline:2px solid var(--ink); outline-offset:3px }
+.pm-footer { flex-wrap:wrap; justify-content:center; margin-top:8px }
+.pm-footer .link { min-height:44px; min-width:54px }
+.pm-tools input { min-width:0; width:100%; padding:10px; height:44px }
+@media (min-width:768px) {
+  .pm-tools { grid-template-columns:1fr 1.15fr; column-gap:14px }
+  .pm-tools input { grid-column:1 / -1 }
+  .fk-preview .pm-frame img { max-height:46vh }
+}

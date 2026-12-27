@@ -106,7 +106,8 @@ async function run(browser,width,height,writer) {
   await page.addInitScript(origin=>{
     const mock = window.mockKit = {scans:[],photos:[],preferences:new Map()}
     const pixel = document.createElement('canvas')
-    pixel.width = pixel.height = 8
+    pixel.width = 768
+    pixel.height = 512
     mock.jpeg = pixel.toDataURL('image/jpeg').split(',')[1]
     window.HuinengNative = {
       isDebugBuild:()=>false,clearSession(){},
@@ -261,6 +262,7 @@ async function run(browser,width,height,writer) {
       assert.equal(await panel.locator('select').count(),0)
       assert.equal(await action('拍照').count(),0)
       assert.equal(await action('相册').count(),0)
+      assert.equal(await action('标注').count(),0)
       await back()
       return
     }
@@ -274,6 +276,32 @@ async function run(browser,width,height,writer) {
     await preview(pick.token)
     await action('确认上传').waitFor()
     await layout('upload')
+    if (order) {
+      await action('标注').tap()
+      const canvas=panel.locator('.pm-frame canvas')
+      const box=await canvas.boundingBox()
+      assert(box.width>180 && box.height>100)
+      await canvas.tap()
+      await action('方框').tap()
+      await action('青色').tap()
+      await page.mouse.move(box.x+box.width*.1,box.y+box.height*.2)
+      await page.mouse.down()
+      await page.mouse.move(box.x+box.width*.3,box.y+box.height*.7)
+      await page.mouse.up()
+      await action('文字').tap()
+      await panel.getByLabel('标注文字').fill('散热风扇')
+      await layout('mark tools')
+      await canvas.tap({position:{x:box.width*.65,y:box.height*.86}})
+      await panel.getByText(/已标注 3 处/).waitFor()
+      for (let i=0;i<3;i++) await action('撤销').tap()
+      assert.equal(await action('撤销').isDisabled(),true)
+      for (let i=0;i<3;i++) await action('重做').tap()
+      await action('完成标注').tap()
+      await panel.getByText(/已标注 3 处/).waitFor()
+      await layout('marked photo')
+      await action('拍照').tap()
+      assert.equal(await page.evaluate(()=>window.mockKit.photos.at(-1).token),pick.token)
+    }
     assert.equal(s.writes.length,before,'photo was sent before confirmation')
     if (!order) {
       s.offline = true
@@ -286,7 +314,32 @@ async function run(browser,width,height,writer) {
     await action('确认上传').tap()
     await list.nth(1).waitFor()
     assert.equal(s.writes.length,before+1)
-    assert.deepEqual(s.writes.at(-1),{method:'POST',path:photoPath(id),body:{id,stage,image:s.jpeg}})
+    const jpeg=s.writes.at(-1).body.image
+    assert.deepEqual(s.writes.at(-1),{method:'POST',path:photoPath(id),body:{id,stage,image:order?jpeg:s.jpeg}})
+    if (order) {
+      assert.notEqual(jpeg,s.jpeg)
+      const bytes=Buffer.from(jpeg,'base64')
+      assert(bytes.length<=262144)
+      assert(!bytes.includes('ICC_PROFILE') && !bytes.includes('Exif'))
+      const pixels=await page.evaluate(async raw=>{
+        const img=new Image()
+        img.src='data:image/jpeg;base64,'+raw
+        await img.decode()
+        const c=document.createElement('canvas')
+        c.width=img.naturalWidth
+        c.height=img.naturalHeight
+        const g=c.getContext('2d')
+        g.drawImage(img,0,0)
+        const d=g.getImageData(0,0,c.width,c.height).data
+        let red=0,cyan=0
+        for (let i=0;i<d.length;i+=4) {
+          if (d[i]>175 && d[i+2]<130) red++
+          if (d[i+1]>175 && d[i+2]>175) cyan++
+        }
+        return {red,cyan}
+      },jpeg)
+      assert(pixels.red>60 && pixels.cyan>150)
+    }
     await back()
   }
   async function saveDraft() {
