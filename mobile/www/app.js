@@ -2,6 +2,8 @@
 
 const $ = id => document.getElementById(id)
 const paths = {
+  fire: 'M12 2c1 5 6 6 4 11 2-1 3-3 3-4 2 3 3 9-2 12-4 2-10 1-12-3-2-4 0-8 3-11 0 2 0 4 2 5-1-5 3-6 2-10Z M12 15q-5 6 0 7 5-1 0-7Z',
+  camera: 'M3 5h13v14H3zM16 10l6-4v12l-6-4M6 8h4',
   orders:'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 11h8M8 15h5',
   cube:'M12 2l9 5v10l-9 5-9-5V7zM3 7l9 5 9-5M12 12v10',
   plus:'M5 12h14M12 5v14', minus:'M5 12h14',

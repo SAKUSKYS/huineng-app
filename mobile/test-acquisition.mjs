@@ -2,6 +2,7 @@
 // Only test fixtures supply the data below. No requests leave the mock bridge.
 import assert from 'node:assert/strict'
 import {checkCollection} from './check-collection.mjs'
+import {checkPatrol} from './check-patrol.mjs'
 import {fileURLToPath} from 'node:url'
 import {chromium} from 'playwright-core'
 const base='https://appassets.androidplatform.net/www/'
@@ -265,6 +266,7 @@ async function exercise(browser,w,h) {
 
 const browser=await chromium.launch({channel:process.env.MOBILE_TEST_BROWSER || 'msedge'})
 try {
+  await checkPatrol(browser,open,{base,telemetry,at})
   await checkCollection(browser,open,{base,telemetry,quality,stats,at})
   for (const [w,h] of [[320,568],[390,844],[768,1024],[1152,720]]) await exercise(browser,w,h)
 } finally {

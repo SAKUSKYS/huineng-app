@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; style-src 'self'; img-src 'self' data:; script-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src 'self'; media-src blob:; style-src 'self'; img-src 'self' data:; script-src 'self'; base-uri 'none'; form-action 'none'; object-src 'none'">
   <meta name="theme-color" content="#0b1625">
   <title>汇能智能</title>
   <link rel="stylesheet" href="mobile.css">
@@ -61,6 +61,11 @@
   <script defer src="acquisition-stats.js"></script>
   <script defer src="acquisition.js"></script>
   <script defer src="collection.js"></script>
+  <link rel="stylesheet" href="patrol.css">
+  <script defer src="patrol-data.js"></script>
+  <script defer src="patrol-player.js"></script>
+  <script defer src="patrol-fire.js"></script>
+  <script defer src="patrol.js"></script>
   <link rel="stylesheet" href="field-kit.css">
   <script defer src="field-kit.js"></script>
   <link rel="stylesheet" href="calendar.css">
@@ -290,7 +295,7 @@
   </div>
   <div id="overlay" hidden>
     <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
-      <header class="line"><button aria-label="返回" id="detailBack" data-icon="back" hidden></button><h2 id="detailTitle"></h2><button type="button" id="collectionRefresh" class="link" aria-label="刷新采集诊断" data-icon="refresh">刷新</button><button type="button" id="favorite" aria-pressed="false" hidden><span data-icon="star"></span><span id="favoriteLabel">加为常用</span></button><button aria-label="关闭" id="close" data-icon="close"></button></header>
+      <header class="line"><button aria-label="返回" id="detailBack" data-icon="back" hidden></button><h2 id="detailTitle"></h2><span id="patrolStamp"></span><button type="button" id="patrolRefresh" aria-label="刷新监测" data-icon="refresh"></button><button type="button" id="collectionRefresh" class="link" aria-label="刷新采集诊断" data-icon="refresh">刷新</button><button type="button" id="favorite" aria-pressed="false" hidden><span data-icon="star"></span><span id="favoriteLabel">加为常用</span></button><button aria-label="关闭" id="close" data-icon="close"></button></header>
       <p id="favoriteError" role="alert" hidden></p>
       <div id="detail"></div>
     </section>

@@ -187,6 +187,7 @@ function overview() {
   const active = events().filter(a=>a.end==null)
   populatePower(main)
   window.stationHome.health(points,devices,active)
+  window.patrolDesk.shortcuts()
   window.stationHome.update(points,main)
   populateFavorites()
   populateRank(points,main)
@@ -287,6 +288,7 @@ function devicesView() {
 
 let sheetHistory = []
 function openSheet(kind,id,row) {
+  window.patrolDesk.detach()
   window.switchPanel.detach()
   if (selected && window.tablet.docked() && row && $('monitor').contains(row)) {
     sheetHistory = []
@@ -306,6 +308,7 @@ function openSheet(kind,id,row) {
   window.tablet.layoutSheet()
 }
 function closeSheet() {
+  window.patrolDesk.detach()
   window.switchPanel.detach()
   selected = null
   sheetHistory = []
@@ -318,6 +321,8 @@ function closeSheet() {
   returnFocus = null
 }
 function detailBack() {
+  if (selected?.kind==='patrol' && window.patrolDesk.back()) return
+  window.patrolDesk.detach()
   if (selected?.kind==='collection' && window.collectionDesk.back(selected)) return
   window.switchPanel.detach()
   if (!sheetHistory.length) return closeSheet()
@@ -361,6 +366,10 @@ function detailDevice(panel,name) {
     summary.append(relation('deviceGateway','采集网关 · '+id,()=>window.linkMonitor.open(id)))
   }
   window.tablet.deviceLink(summary,rows)
+  if (window.patrolDesk.permitted() && rows.length) {
+    const camera=relation('deviceCamera','关联监控',()=>window.patrolDesk.open('equipment',camera,rows[0].id.split('.')[0]))
+    summary.append(camera)
+  }
   window.switchPanel.link(summary,rows)
   if (!sample && window.HuinengTools?.deviceCode) {
     summary.append(relation('deviceTag','设备二维码',()=>window.fieldKit.open('code',name)))
@@ -491,7 +500,8 @@ function details() {
     $('favorite').setAttribute('aria-pressed',String(pinned))
     $('favoriteLabel').textContent = pinned ? '已加常用' : '加为常用'
   }
-  $('detailTitle').textContent = {point:'测点详情',alarm:'告警详情',device:'设备详情',connection:'连接诊断',collection:'采集诊断'}[selected.kind]
+  $('detailTitle').textContent = selected.kind==='patrol' ?
+    window.patrolDesk.names[(selected.patrol || selected.id).mode] : {point:'测点详情',alarm:'告警详情',device:'设备详情',connection:'连接诊断',collection:'采集诊断'}[selected.kind]
   if (!$('detailInfo')) {
     if (sample) root.append(el('p','sample-note','离线样例 · '+date(frame().timestamp,true)))
     root.append(block('detailInfo'))
@@ -508,6 +518,7 @@ function details() {
     return
   }
   if (selected.kind === 'collection') return window.collectionDesk.mount(panel,selected)
+  if (selected.kind === 'patrol') return window.patrolDesk.mount(panel,selected)
   if (selected.kind === 'connection') {
     window.linkMonitor.render(panel)
     restoreScroll()
@@ -548,6 +559,7 @@ function profile() {
   ]))
   if (!sample) group.append(window.linkMonitor.summary())
   root.append(group)
+  if (window.patrolDesk.permitted()) root.append(relation('accountPatrol','消防与视频监测',()=>window.patrolDesk.open('fire',$('accountPatrol'))))
   if (!sample && gateway().gatewayId) root.append(relation('accountCollection','采集诊断',()=>window.collectionDesk.open('',$('accountCollection'))))
   if (!sample) root.append(relation('accountSites','我的站点',()=>window.fieldKit.open('sites')))
   if (window.fieldKit.canManageSessions()) root.append(relation('accountSessions','登录会话',()=>window.fieldKit.open('sessions')))

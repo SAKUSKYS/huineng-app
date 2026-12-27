@@ -5,7 +5,7 @@ window.tablet = (() => {
   let stripObserver, layoutPicker
   let wide, large, chosenId = null, scene, deck, importer, generation = 0, groups = new Map()
   let locating = false, automatic = false, faults = [], highlights = new Map(), unplaced = []
-  const docked = () => !!(wide && ['points','alarms','devices'].includes(tab) && selected && selected.kind !== 'switch' && selected.kind !== 'collection')
+  const docked = () => !!(wide && ['points','alarms','devices'].includes(tab) && selected && selected.kind !== 'switch' && selected.kind !== 'collection' && selected.kind !== 'patrol')
   const isModel = id => /^(in1|out[1-4]|hv-(in|spare|t1|pt)|(?:pv|ess)[1-9]\d{0,3})$/.test(id)
 
   // Match by a complete point ID. A device-only alarm is safe to place only
@@ -95,6 +95,7 @@ window.tablet = (() => {
     const previous = document.querySelector('#content .row.current')
     const split = docked()
     $('overlay').classList.toggle('collection', selected?.kind==='collection')
+    $('overlay').classList.toggle('patrol', selected?.kind==='patrol')
     const modal = !!selected && !split
     document.body.classList.toggle('docked',split)
     $('sheet').setAttribute('aria-modal',String(modal))
