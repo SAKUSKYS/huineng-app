@@ -67,6 +67,20 @@ final class StationPolicy {
 
     static final String ENERGY = "/api/energy-history?hours=";
 
+    static final String FIRE = "/api/fire-monitoring";
+    static final String CAMERAS = "/api/equipment-monitoring";
+    static final String VISION = "/api/vision-monitoring";
+    private static final String OBSERVATION_ID = "[A-Za-z0-9][A-Za-z0-9_.-]{0,47}";
+    private static final Pattern OBSERVATION = Pattern.compile(
+            "(?:" + FIRE + "(?:[?]point=" + OBSERVATION_ID + "(?:&minutes=(?:30|360|1440))?)?"
+            + "|(?:" + CAMERAS + "|" + VISION + ")(?:[?]camera=" + OBSERVATION_ID
+            + "(?:&at=[1-9][0-9]{0,13})?)?)");
+    static final Pattern MODEL_CLIP = Pattern.compile("[A-Za-z0-9][A-Za-z0-9_-]{0,47}");
+
+    static boolean observationRoute(String path) {
+        return path != null && path.length() <= 108 && OBSERVATION.matcher(path).matches();
+    }
+
     static final String EDGE_COLLECTION = "/api/edge-collection";
     static final String QUALITY = "/api/history-quality";
     static final String STATISTICS = "/api/history-statistics?point=";
@@ -93,7 +107,7 @@ final class StationPolicy {
             if (path.startsWith(RECORD_DETAIL)) return RECORD_ID.matcher(path.substring(RECORD_DETAIL.length())).matches();
             if (path.startsWith(ORDER_DETAIL)) return ORDER_ID.matcher(path.substring(ORDER_DETAIL.length())).matches();
             if (path.startsWith(DETAIL)) return ALARM_ID.matcher(path.substring(DETAIL.length())).matches();
-            if (EDGE_COLLECTION.equals(path)) return true;
+            if (EDGE_COLLECTION.equals(path) || observationRoute(path)) return true;
             if (path.startsWith(QUALITY)) return QUALITY_QUERY.matcher(path).matches();
             if (path.startsWith(STATISTICS)) {
                 Matcher stats = STATISTICS_QUERY.matcher(path);

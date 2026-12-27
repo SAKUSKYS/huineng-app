@@ -23,6 +23,21 @@ public final class StationPolicyTest {
             expect(false, method, "/api/session/devices?id=1");
         }
         expect(false, "DELETE", "/api/session/devices");
+        for (String api : new String[]{StationPolicy.CAMERAS, StationPolicy.VISION, StationPolicy.FIRE}) {
+            expect(true, "GET", api);
+            expect(false, "POST", api);
+            for (String tail : new String[]{"?", "?siteId=other", "/settings", "?at=1", "?camera=../rack",
+                    "?camera=a&at=0", "?camera=a&at=1&at=2", "?point=one&minutes=2", "?camera=one&point=one",
+                    "?point=one&point=two", "?camera=%20", "?camera=" + "a".repeat(49), "?camera=a#fragment"})
+                expect(false, "GET", api + tail);
+            boolean video = !api.equals(StationPolicy.FIRE);
+            expect(video, "GET", api + "?camera=rack-01");
+            expect(video, "GET", api + "?camera=rack-01&at=1790000000000");
+            expect(!video, "GET", api + "?point=pump.pressure&minutes=360");
+            expect(false, "POST", api + "?camera=aisle");
+        }
+        expect(false, "GET", "/patrol/aisle.mp4");
+        expect(false, "POST", "/internal/watch-feed");
         expect(true, "GET", StationPolicy.EDGE_COLLECTION);
         for (String method : new String[]{"POST", "PATCH", "DELETE", "PUT", "HEAD"})
             expect(false, method, StationPolicy.EDGE_COLLECTION);

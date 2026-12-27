@@ -237,7 +237,8 @@ public final class StationBridge {
         boolean simulation;
         boolean manageAlarms;
         boolean viewOrders, manageOrders, viewAlarms;
-        boolean viewInspections, manageInspections, viewEnergy, viewCollection;
+        boolean viewInspections, manageInspections, viewEnergy, viewCollection, viewMonitor;
+        final Set<String> modelClips = new HashSet<>();
         volatile InspectionAccess inspections = new InspectionAccess();
         final Set<String> orderDevices = new HashSet<>();
         final Map<String, Long> revisions = new HashMap<>();
@@ -517,6 +518,13 @@ public final class StationBridge {
                 reply(id, 403, error("当前账号无权查看本站巡检。"));
                 return;
             }
+            if (observationRoute(path)) {
+                if (!req.isNull("body")) throw new IllegalArgumentException();
+                if (!canMonitor(previous)) {
+                    reply(id, 403, error("当前账号无权查看本站监测画面。"));
+                    return;
+                }
+            }
             if (EDGE_COLLECTION.equals(path)) {
                 if (!req.isNull("body")) throw new IllegalArgumentException();
                 if (!signedIn || previous.visiblePoints == null || !(previous.viewCollection || preview(previous))) {
@@ -740,6 +748,56 @@ public final class StationBridge {
     }
 
     // Share only the installed release. Android's default User-Agent can include device and build details.
+    private boolean canMonitor(Session s) {
+        return s.verified && !s.changing && s.favoritesKey != null && s.visiblePoints != null
+                && (s.viewMonitor && s.cookie != null || preview(s));
+    }
+
+    // Only the WebView's local asset handler can call this method. A model ID comes
+    // from the active camera list, never from a supplied URL or a field JPEG.
+    private synchronized boolean canLoadClip(Session ticket, String camera) {
+        return !closed && ticket != null && active == ticket && canMonitor(ticket)
+                && SystemClock.elapsedRealtime() < ticket.expires && ticket.modelClips.contains(camera);
+    }
+
+    byte[] patrolClip(String camera) {
+        Session ticket = active;
+        if (camera == null || !MODEL_CLIP.matcher(camera).matches() || !canLoadClip(ticket, camera)) return null;
+        HttpURLConnection conn = null;
+        try {
+            long until = Math.min(ticket.expires, SystemClock.elapsedRealtime() + 12000);
+            conn = stationConnection(ticket.origin, "/patrol/" + camera + ".mp4");
+            conn.setRequestProperty("Accept", "video/mp4");
+            conn.setConnectTimeout(Math.min(4000, remaining(until)));
+            conn.setReadTimeout(Math.min(6000, remaining(until)));
+            if (conn.getResponseCode() != 200 || conn.getContentLength() > MAX_RESPONSE
+                    || !"video/mp4".equalsIgnoreCase(conn.getContentType())) return null;
+            try (InputStream stream = conn.getInputStream()) {
+                byte[] bytes = readBytes(stream, until).toByteArray();
+                if (bytes.length < 12 || bytes[4] != 'f' || bytes[5] != 't' || bytes[6] != 'y'
+                        || bytes[7] != 'p' || !canLoadClip(ticket, camera)) return null;
+                return bytes;
+            }
+        } catch (IOException unavailable) {
+            return null;
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    private static void rememberClips(Session ticket, JSONObject data, int status) {
+        ticket.modelClips.clear();
+        if (status != 200 || !"simulation".equals(data.optString("mode"))) return;
+        JSONArray cameras = data.optJSONArray("cameras");
+        if (cameras == null || cameras.length() > 64) return;
+        for (int i = 0; i < cameras.length(); i++) {
+            JSONObject camera = cameras.optJSONObject(i);
+            if (camera == null || !"model".equals(camera.optString("source"))) continue;
+            String id = camera.optString("id");
+            if (id != null && MODEL_CLIP.matcher(id).matches()) ticket.modelClips.add(id);
+        }
+    }
+
     private HttpURLConnection stationConnection(String origin, String path) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(origin + path).openConnection();
         conn.setInstanceFollowRedirects(false);
@@ -843,6 +901,7 @@ public final class StationBridge {
                         return;
                     } else if (rejectedFeed) {
                         next.visiblePoints = null;
+                        next.modelClips.clear();
                         next.simulation = next.model = false;
                     } else if (status == 200 && identity) {
                         if (next != ticket) stopAlerts();
@@ -856,6 +915,8 @@ public final class StationBridge {
                         next.inspections = new InspectionAccess();
                         next.orderDevices.clear();
                         next.revisions.clear();
+                        next.modelClips.clear();
+                        next.viewMonitor = false;
                         next.simulation = next.model = next.viewDevices = next.controlDevices = false;
                         next.alarmIds.clear();
                         JSONObject user = data.optJSONObject("user");
@@ -867,6 +928,7 @@ public final class StationBridge {
                             boolean here = currentStation(user);
                             for (int i = 0; i < permissions.length(); i++) {
                                 String permission = permissions.optString(i);
+                                if ("monitor.view".equals(permission)) next.viewMonitor = here;
                                 if ("workorders.view".equals(permission)) next.viewOrders = here;
                                 if ("inspections.view".equals(permission)) next.viewInspections = here;
                                 if ("analysis.view".equals(permission) || "monitor.view".equals(permission)
@@ -886,6 +948,8 @@ public final class StationBridge {
                             else watch.session(next.favoritesKey, user, next.viewAlarms, next.viewOrders,
                                     next.viewInspections, next.expires);
                         }
+                    } else if (path.startsWith(CAMERAS) || path.startsWith(VISION)) {
+                        rememberClips(next, data, status);
                     } else if (status == 200 && DEVICES.equals(path)) {
                         rememberSessions(next, data);
                     } else if (status == 200 && TELEMETRY.equals(path) && next.favoritesKey != null) {
@@ -1029,6 +1093,10 @@ public final class StationBridge {
     }
 
     private static JSONObject read(InputStream stream, long until) throws IOException, JSONException {
+        return new JSONObject(readBytes(stream, until).toString("UTF-8"));
+    }
+
+    private static ByteArrayOutputStream readBytes(InputStream stream, long until) throws IOException {
         ByteArrayOutputStream bytes = new ByteArrayOutputStream();
         byte[] chunk = new byte[8192];
         int n;
@@ -1037,7 +1105,7 @@ public final class StationBridge {
             if (bytes.size() + n > MAX_RESPONSE) throw new IOException();
             bytes.write(chunk, 0, n);
         }
-        return new JSONObject(bytes.toString("UTF-8"));
+        return bytes;
     }
 
     private static JSONObject error(String message) {

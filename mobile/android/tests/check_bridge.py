@@ -2,7 +2,7 @@
 
 python -B -X utf8 mobile/android/tests/check_bridge.py
 Use an assembled project or sibling huineng-app, huineng-platform and huineng-edge checkouts.
-Add --live to also read three history ranges, minute coverage, hourly statistics and queue status on the local demo station at port 18741.
+Add --live to also read three history ranges, minute coverage, hourly statistics, queue status, fire points and camera data on the local demo station at port 18741.
 """
 import argparse
 from contextlib import closing

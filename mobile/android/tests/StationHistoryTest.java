@@ -150,7 +150,22 @@ public final class StationHistoryTest {
     private void orderPermissions() throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         AtomicReference<String> role = new AtomicReference<>("demo");
-        AtomicInteger writes = new AtomicInteger(), executions = new AtomicInteger();
+        AtomicInteger writes = new AtomicInteger(), executions = new AtomicInteger(), clips = new AtomicInteger();
+        server.createContext("/patrol/", exchange -> {
+            clips.incrementAndGet();
+            check(exchange.getRequestHeaders().getFirst("Cookie") == null, "model asset must not receive credentials");
+            String asset = exchange.getRequestURI().getPath();
+            byte[] movie = {0,0,0,12,'f','t','y','p','i','s','o','m'};
+            exchange.getResponseHeaders().set("Content-Type", asset.contains("wrong") ? "text/html" : "video/mp4");
+            if (asset.contains("redirect")) {
+                exchange.getResponseHeaders().set("Location", "/patrol/aisle.mp4");
+                exchange.sendResponseHeaders(302, -1);
+                exchange.close();
+                return;
+            }
+            exchange.sendResponseHeaders(200, movie.length);
+            try (OutputStream stream = exchange.getResponseBody()) { stream.write(movie); }
+        });
         CountDownLatch started = new CountDownLatch(1), release = new CountDownLatch(1);
         server.createContext("/api/", exchange -> {
             String path = exchange.getRequestURI().getPath();
@@ -177,6 +192,13 @@ public final class StationHistoryTest {
                 response = "{\"plans\":[{\"id\":\"IP-000001\",\"revision\":1}],\"devices\":[\"一号柜\"]}";
             } else if (StationPolicy.RECORDS.equals(path)) {
                 response = "{\"records\":[{\"id\":\"IR-000001\",\"result\":\"abnormal\"}],\"devices\":[\"一号柜\"]}";
+            } else if (StationPolicy.observationRoute(path)) {
+                check("GET".equals(exchange.getRequestMethod())
+                        && exchange.getRequestHeaders().getFirst("X-Role") == null, "read-only monitoring");
+                response = StationPolicy.VISION.equals(path) ? "{\"mode\":\"ingest\",\"cameras\":[]}"
+                        : "{\"mode\":\"simulation\",\"cameras\":[{\"id\":\"aisle\",\"source\":\"model\"},"
+                        + "{\"id\":\"outside\",\"source\":\"camera\"},{\"id\":\"wrong\",\"source\":\"model\"},"
+                        + "{\"id\":\"redirect\",\"source\":\"model\"}]}";
             } else if (StationPolicy.EDGE_COLLECTION.equals(path)) {
                 String preview = exchange.getRequestHeaders().getFirst("X-Role");
                 check("GET".equals(exchange.getRequestMethod()), "unexpected queue write");
@@ -233,8 +255,17 @@ public final class StationHistoryTest {
             send(port, 245, StationPolicy.PLANS); expect(245, 200);
             send(port, 246, StationPolicy.EXECUTE, run); expect(246, 403);
             send(port, 381, StationPolicy.EDGE_COLLECTION); expect(381, 403);
+            send(port, 500, StationPolicy.CAMERAS); expect(500, 403);
             send(port, 234, "/api/telemetry"); expect(234, 200);
             send(port, 382, StationPolicy.EDGE_COLLECTION); expect(382, 200);
+            check(bridge.patrolClip("aisle") == null, "loaded media before verified camera list");
+            send(port, 501, StationPolicy.CAMERAS); expect(501, 200);
+            check(bridge.patrolClip("aisle").length == 12 && bridge.patrolClip("outside") == null
+                    && bridge.patrolClip("../../aisle") == null && bridge.patrolClip("other") == null
+                    && bridge.patrolClip("wrong") == null && bridge.patrolClip("redirect") == null
+                    && clips.get() == 3, "unexpected asset request");
+            send(port, 502, StationPolicy.VISION); expect(502, 200);
+            check(bridge.patrolClip("aisle") == null && clips.get() == 3, "field mode cannot play model clips");
             send(port, 383, StationPolicy.EDGE_COLLECTION, new JSONObject()); expect(383, 0);
             send(port, 247, StationPolicy.ENERGY + "168");
             check(expect(247, 200).getJSONArray("samples").getJSONObject(0).getBoolean("gapBefore"), "energy gap lost");
@@ -264,6 +295,9 @@ public final class StationHistoryTest {
                 send(port, 252, StationPolicy.RECORDS); expect(252, mayReadPlans ? 200 : 403);
                 send(port, 253, StationPolicy.ENERGY + "24"); expect(253, mayReadPlans ? 200 : 403);
                 send(port, 384, StationPolicy.EDGE_COLLECTION); expect(384, 403);
+                send(port, 503, StationPolicy.CAMERAS);
+                expect(503, "viewer".equals(name) ? 200 : 403);
+                check((bridge.patrolClip("aisle") != null) == "viewer".equals(name), "model source scope");
                 send(port, 272, StationPolicy.QUALITY); expect(272, mayReadPlans ? 200 : 403);
                 send(port, 273, stats); expect(273, mayReadPlans ? 200 : 403);
                 if (!"no-alarms".equals(name)) {
@@ -827,6 +861,21 @@ public final class StationHistoryTest {
                 check(gateway.equals(edge.getString("gatewayId")) && edge.has("backfill") && edge.has("outbox"),
                         "queue and telemetry must refer to the same station channel");
                 System.out.println("Station minute coverage, hourly statistics and read-only queue passed.");
+                test.send(18741, 505, StationPolicy.FIRE);
+                JSONObject sensor = test.expect(505, 200).getJSONArray("sensors").getJSONObject(0);
+                test.send(18741, 506, StationPolicy.FIRE + "?point=" + sensor.getString("id") + "&minutes=30");
+                check(test.expect(506, 200).getJSONObject("trend").getString("id").equals(sensor.getString("id")),
+                        "fire trend");
+                test.send(18741, 507, StationPolicy.CAMERAS);
+                JSONObject camera = test.expect(507, 200).getJSONArray("cameras").getJSONObject(0);
+                String id = camera.getString("id");
+                test.send(18741, 508, StationPolicy.VISION + "?camera=" + id);
+                JSONObject track = test.expect(508, 200).getJSONObject("track");
+                check(id.equals(track.getString("camera")) && track.getInt("frames") == camera.getInt("frames")
+                        && test.bridge.patrolClip(id).length > 10000, "camera, track and clip must agree");
+                test.bridge.clearSession();
+                check(test.bridge.patrolClip(id) == null, "session cleared");
+                System.out.println("Station fire trend, camera list, vision track and model media passed.");
             }
             check(test.callbacks.poll(200, TimeUnit.MILLISECONDS) == null, "duplicate callback");
         } finally {

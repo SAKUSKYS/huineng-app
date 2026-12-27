@@ -99,6 +99,7 @@ public final class MainActivity extends Activity {
         settings.setJavaScriptCanOpenWindowsAutomatically(false);
         settings.setSupportMultipleWindows(true); // No WebChromeClient accepts new windows.
         settings.setJavaScriptEnabled(true);
+        settings.setMediaPlaybackRequiresUserGesture(false);
         settings.setDomStorageEnabled(false); // Only StationBridge may persist the verified station.
         web.setWebViewClient(new LocalPage());
         boolean debug = (getApplicationInfo().flags & ApplicationInfo.FLAG_DEBUGGABLE) != 0;
@@ -142,6 +143,13 @@ public final class MainActivity extends Activity {
                     || request.isForMainFrame() != "/www/index.html".equals(path)) {
                 return denied();
             }
+            if (path.startsWith("/www/patrol/") && path.endsWith(".mp4")) {
+                String camera = path.substring("/www/patrol/".length(), path.length() - 4);
+                byte[] clip = bridge.patrolClip(camera);
+                if (clip == null) return denied();
+                return new WebResourceResponse("video/mp4", null, 200, "OK",
+                        Collections.singletonMap("Cache-Control", "no-store"), new ByteArrayInputStream(clip));
+            }
             String type;
             switch (path.substring(path.lastIndexOf('.') + 1)) {
                 case "html": type = "text/html"; break;
@@ -161,7 +169,7 @@ public final class MainActivity extends Activity {
             }
             Map<String, String> headers = new HashMap<>();
             headers.put("Content-Security-Policy", "default-src 'none'; script-src 'self'; "
-                    + "style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; "
+                    + "style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self'; media-src blob:; "
                     + "worker-src 'none'; frame-src 'none'; frame-ancestors 'none'; "
                     + "object-src 'none'; base-uri 'none'; form-action 'none'");
             headers.put("X-Content-Type-Options", "nosniff");
