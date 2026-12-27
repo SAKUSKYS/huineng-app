@@ -54,6 +54,10 @@
   <script defer src="daily-report.js"></script>
   <link rel="stylesheet" href="shift-energy.css">
   <script defer src="shift-energy.js"></script>
+  <link rel="stylesheet" href="acquisition.css">
+  <script defer src="acquisition-data.js"></script>
+  <script defer src="acquisition-stats.js"></script>
+  <script defer src="acquisition.js"></script>
   <link rel="stylesheet" href="field-kit.css">
   <script defer src="field-kit.js"></script>
   <link rel="stylesheet" href="calendar.css">
@@ -182,6 +186,7 @@
           <button data-mode="compare">曲线对比</button>
           <button data-mode="phase">三相参数</button>
           <button data-mode="quality">电能质量</button>
+          <button data-mode="coverage" hidden>采集质量</button>
         </div>
         <div id="reportsNav" hidden><button id="shiftReport">班次能耗<span data-icon="next"></span></button>
           <button id="dailyReportOpen">运行日报<span data-icon="next"></span></button></div>
@@ -191,6 +196,7 @@
         <div id="comparePanel" hidden></div>
         <div id="phasePanel" hidden></div>
         <div id="qualityPanel" hidden></div>
+        <div id="coveragePanel" hidden></div>
       </section>
       <section id="alarms" hidden>
         <div class="points-title" id="opsHeader">

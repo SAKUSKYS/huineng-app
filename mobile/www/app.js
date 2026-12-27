@@ -725,6 +725,7 @@ function resetAnalysis(clearMode = false) {
   window.phasePanel.reset()
   window.powerQuality.reset()
   window.energyBalance?.reset()
+  window.acquisition.reset()
   for (const id of ['powerPanel','energyPanel','comparePanel','phasePanel','qualityPanel','analysisEmpty']) $(id).textContent = ''
   if (clearMode) {
     analysisMode = 'power'
@@ -745,13 +746,16 @@ function analysis() {
   const points = allPoints()
   const first = primaryPoint(points)
   const power = points.some(p => p.unit === 'kW')
-  const energy = power && sitePermission('analysis.view','monitor.view','devices.view')
+  const coverage = sitePermission('analysis.view','monitor.view','devices.view')
+  const energy = power && coverage
   $('reportsNav').hidden = !energy || !points.some(p=>p.unit==='kW' && p.id.length<=64 && /^[a-zA-Z0-9_-]+[.][a-zA-Z0-9_-]+$/.test(p.id))
-  const modes = {power,energy,compare:true,phase:window.phasePanel.available(points),quality:window.powerQuality.available(points)}
+  const modes = {power,energy,coverage,compare:true,phase:window.phasePanel.available(points),quality:window.powerQuality.available(points)}
   if (!modes[analysisMode]) {
     resetAnalysis()
     analysisMode = power ? 'power' : 'compare'
   }
+  if (analysisMode === 'coverage') $('reportsNav').hidden = true
+  $('analysisModes').classList.toggle('two-rows',Object.values(modes).filter(Boolean).length>4)
   for (const b of $('analysisModes').children) {
     const key = b.dataset.mode
     if (key === 'power') b.textContent = first && /^pv\d+\./.test(first.id) ? '出力分析' :
@@ -768,6 +772,7 @@ function analysis() {
     window.phasePanel.reset()
     window.powerQuality.reset()
     window.energyBalance?.reset()
+    window.acquisition.reset()
     return
   }
   const version = epoch
@@ -783,7 +788,8 @@ function analysis() {
     },
     openPoint:(id,item)=>openSheet('point',id,item),
   }
-  if (analysisMode === 'energy') window.energyBalance.mount($('energyPanel'),opts)
+  if (analysisMode === 'coverage') window.acquisition.mount($('coveragePanel'),{...opts,focusPoint:comparePrimary})
+  else if (analysisMode === 'energy') window.energyBalance.mount($('energyPanel'),opts)
   else if (analysisMode === 'quality') window.powerQuality.render($('qualityPanel'))
   else if (analysisMode === 'phase') window.phasePanel.mount($('phasePanel'),opts)
   else if (analysisMode === 'compare') window.monitorCompare.mount($('comparePanel'),opts)
@@ -868,6 +874,7 @@ window.onHuinengBack = () => {
       window.shiftEnergy?.back() || (!selected && window.watchDesk?.back())) return true
   if (window.fieldOps.guard(detailBack)) return true
   if (selected) detailBack()
+  else if (feed && tab === 'analysis' && window.acquisition.back()) return true
   else if (feed && tab === 'alarms' && !window.fieldOps.is('events')) window.fieldOps.events()
   else if (feed && tab === 'devices' && deviceDiagram) setDeviceView(false)
   else if (feed && tab !== 'overview') switchTab('overview')

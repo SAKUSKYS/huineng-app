@@ -1,0 +1,161 @@
+/* The tablet keeps the point index beside the minute view. Narrow windows use a back stack. */
+@media(max-width:475px) {
+  #analysis #analysisModes.two-rows { display:flex; flex-wrap:wrap; overflow:visible }
+  #analysis #analysisModes.two-rows button { flex:1 0 32%; min-width:0; font-size:14px; min-height:40px }
+}
+#coveragePanel { --aq-line:#2b425b; --aq-cell:#263b53; font-variant-numeric:tabular-nums }
+#coveragePanel :is(.aq-date,.aq-head,.aq-tools,.aq-body,.aq-index,.aq-detail,.aq-name,.aq-metrics,.as-detail) { min-width:0 }
+.aq-head,.aq-date,.aq-tools,.aq-tabs,.aq-body,.as-metrics,.aq-metrics,.aq-hours,.aq-track { display:grid }
+.aq-head { gap:8px; grid-template-columns:minmax(0,1fr) minmax(120px,.8fr); align-items:center; margin-bottom:12px }
+.aq-date { grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:6px }
+.aq-today,.aq-more { color:var(--accent); font-weight:500; font-size:14px }
+.aq-today { min-width:44px }
+.aq-caption { grid-column:1/-1; color:var(--muted); font-size:13px; line-height:1.45 }
+#coveragePanel .aq-head :is(input,select,.cal-face) { height:44px; font-size:14px; padding-left:10px }
+#coveragePanel .aq-head select:disabled { color:var(--ink); opacity:1; background-image:none; padding-right:10px }
+.aq-alert,.as-notice { color:var(--alarm); font-size:14px; margin:8px 0 12px }
+.as-notice:empty { display:none }
+.aq-good { color:var(--ok) }
+.aq-gap { color:var(--urgent) }
+.aq-warn { color:var(--alarm) }
+.aq-index,.aq-detail { background:var(--surface); border-radius:14px; padding:0 14px 12px }
+.aq-summary,.aq-tabs button,.aq-caption,.aq-legend,.aq-title,.aq-axis,.aq-subhead,.aq-total,.aq-range,.aq-row,.as-info { display:flex; align-items:center }
+.aq-summary,.aq-axis,.as-info,.aq-subhead { justify-content:space-between }
+.aq-caption { display:block }
+.aq-summary { min-height:78px; gap:10px }
+.aq-total,.aq-range { flex-direction:column; align-items:flex-start }
+.aq-total strong { font-size:26px; line-height:1.15; letter-spacing:-.03em }
+.aq-range { align-items:flex-end; gap:3px }
+.aq-tabs { grid-template-columns:repeat(4,minmax(0,1fr)); border-block:1px solid var(--aq-line) }
+.aq-tabs button { justify-content:center; min-height:42px; color:var(--muted); font-size:13px; white-space:nowrap }
+.aq-tabs button[aria-pressed=true] { color:var(--accent); box-shadow:inset 0 -2px currentColor; font-weight:600 }
+.aq-tools { gap:6px; grid-template-columns:minmax(0,1.3fr) minmax(0,1fr); margin-block:10px 4px }
+#coveragePanel .aq-tools :is(input,select) { font-size:13px; height:42px; padding-left:10px }
+.aq-rows { min-height:0 }
+.aq-row { width:100%; padding:11px 0; text-align:left; gap:8px; border-bottom:1px solid var(--rule) }
+.aq-row:last-child { border:0 }
+.aq-row svg,.aq-point svg,.aq-issues svg { width:16px; height:16px; color:var(--accent) }
+.aq-name { flex:1 }
+.aq-name strong,.aq-name small,.aq-rate b,.aq-rate small { display:block }
+.aq-name small,.aq-rate small { margin-top:2px; font-size:12px }
+.aq-rate { flex:none; text-align:right; line-height:1.4 }
+.aq-stale { color:var(--alarm); font-size:11px; font-weight:500; margin-inline-end:6px }
+.aq-title .aq-stale { margin-inline:6px 0 }
+.aq-more { width:100% }
+.aq-title { gap:6px; min-height:70px; padding-block:10px }
+.aq-title .aq-name strong { font-size:17px }
+.aq-point { display:flex; align-items:center; gap:2px; font-size:13px; color:var(--accent) }
+.aq-back { width:38px; margin-inline-start:-10px; color:var(--accent) }
+.aq-metrics { grid-template-columns:repeat(4,1fr); border-block:1px solid var(--aq-line); padding:12px 0; text-align:center }
+.aq-metrics div + div { border-left:1px solid var(--aq-line) }
+.aq-metrics b,.as-metrics b { font-size:19px; display:block; font-weight:600; line-height:1.5 }
+.aq-subhead { padding:12px 0; flex-wrap:wrap; gap:6px }
+.aq-subhead h3 { font-size:15px }
+.aq-legend { gap:10px; flex-wrap:wrap; color:var(--muted); font-size:12px }
+.aq-legend span::before { content:""; display:inline-block; width:7px; height:7px; margin-right:4px; border-radius:2px; background:var(--status) }
+#coveragePanel [data-state="1"] { --status:#59c2b6 }
+#coveragePanel [data-state="2"] { --status:var(--alarm) }
+#coveragePanel [data-state="0"] { --status:var(--urgent) }
+#coveragePanel [data-state="-"] { --status:#354d68 }
+.aq-hours { grid-template-columns:repeat(6,minmax(0,1fr)); gap:4px }
+.aq-hours button { position:relative; border-radius:6px; padding-bottom:4px; min-height:39px; background:#182c44; font-size:14px; color:var(--ink) }
+.aq-hours button::after { content:""; position:absolute; inset:auto 4px 4px; height:3px; border-radius:1px; background:var(--status) }
+.aq-hours button[aria-pressed=true] { background:#244b72; box-shadow:inset 0 0 0 1.5px var(--accent) }
+.aq-hours button:disabled { opacity:.45 }
+.aq-track { grid-template-columns:repeat(60,minmax(0,1fr)); gap:1px; margin-top:2px; align-items:center; width:100%; min-height:34px; margin-bottom:-6px }
+.aq-track i.selected { outline:1.5px solid var(--ink); outline-offset:1px; z-index:1 }
+.aq-track i { background:var(--status); height:16px }
+.aq-axis { margin-top:4px }
+.aq-axis small { font-size:11px }
+.aq-issues:not(:empty) { margin-top:6px; max-height:136px; overflow:auto }
+.aq-issues button { width:100%; display:grid; grid-template-columns:1fr auto 15% 16px; align-items:center; text-align:left; gap:5px; font-size:13px; border-top:1px solid var(--rule) }
+.aq-issues button small { text-align:right; font-size:12px }
+.aq-issues button.active { background:#192e46 }
+.aq-stats { border-top:1px solid var(--aq-line); margin-top:12px }
+.aq-stats .aq-subhead { padding-block:8px }
+.aq-stats select { width:auto; min-width:108px; height:40px }
+.as-info { gap:4px; flex-wrap:wrap; color:var(--muted) }
+.as-info small { font-size:12px }
+.as-metrics { grid-template-columns:repeat(3,minmax(0,1fr)); margin:10px 0; align-items:start; gap:6px }
+.as-metrics button { text-align:left }
+.as-metrics button small:last-child { color:var(--accent); display:block; font-size:12px }
+.as-chart { padding-top:2px }
+.as-plot { touch-action:pan-y; background:repeating-linear-gradient(0deg,#263e58 0 1px,transparent 1px 25%) }
+.as-plot svg { display:block; width:100%; height:clamp(82px,11vh,162px); overflow:hidden }
+.as-inspect { margin-top:8px; display:grid; grid-template-columns:42px 1fr 42px; text-align:center; align-items:center; background:#0d1c30; border-radius:8px; padding-block:5px }
+.as-inspect button { color:var(--accent) }
+.as-inspect strong { font-size:14px; display:block }
+.as-inspect small { font-size:12px }
+.as-reserve { min-height:calc(205px + clamp(82px,11vh,162px)) }
+.as-empty { color:var(--muted); padding:12px 0 6px; text-align:center }
+@media(max-width:400px) {
+  .aq-head { grid-template-columns:minmax(0,1.55fr) minmax(0,1fr) }
+  .aq-date { gap:2px }
+  #coveragePanel .aq-head :is(.cal-face,select) { padding-inline:8px; font-size:13px }
+  .aq-legend { gap:6px }
+  .aq-metrics small,.aq-tabs button { font-size:12px }
+  .aq-metrics b { font-size:17px }
+  .as-metrics b { font-size:16px }
+  .aq-index,.aq-detail { padding-inline:10px }
+  .aq-issues button { gap:2px; font-size:12px }
+}
+@media(max-width:350px) {
+  .aq-head { grid-template-columns:minmax(0,1fr) }
+  .aq-total strong { font-size:23px }
+  .aq-tools { grid-template-columns:minmax(0,1fr) minmax(0,1fr) }
+  .aq-tabs button { font-size:11px }
+  .aq-metrics b { font-size:15px }
+  .as-metrics b { font-size:14px }
+}
+@media(min-width:600px) {
+  .aq-head { grid-template-columns:218px minmax(136px,215px) 1fr; gap:14px }
+  .aq-caption { grid-column:auto; text-align:right }
+  .aq-hours { grid-template-columns:repeat(12,minmax(0,1fr)) }
+  .aq-hours button { min-height:42px }
+  .aq-row,.as-info small { font-size:14px }
+}
+@media(min-width:960px) {
+  .aq-body { grid-template-columns:clamp(310px,32%,465px) minmax(0,1fr); gap:14px; --aq-height:max(440px,calc(100dvh - 230px)); align-items:stretch }
+  .aq-back { display:none }
+  .aq-index { display:flex; flex-direction:column; max-height:var(--aq-height); padding-bottom:4px }
+  .aq-detail { max-height:var(--aq-height); overflow-y:auto; scrollbar-width:thin; padding-inline:18px }
+  .aq-rows { overflow-y:auto; overflow-x:hidden; scrollbar-width:thin; margin-inline:-14px }
+  .aq-row { padding-inline:14px }
+  .aq-row[aria-pressed=true] { background:#1b3957; box-shadow:inset 3px 0 var(--accent) }
+  .aq-row[aria-pressed=true] strong { color:#acd5ff }
+  .aq-metrics b { font-size:22px }
+  .aq-summary { min-height:70px }
+  .aq-caption { font-size:14px }
+  .as-info small { font-size:13px }
+}
+/* On a landscape tablet keep the selected hour, its gaps and its actual readings in one view. */
+@media(min-width:1100px) {
+  .aq-detail { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1.05fr); align-content:start; gap:0 16px }
+  .aq-detail :is(.aq-title,.aq-metrics,.empty) { grid-column:1/-1 }
+  .aq-timeline,.aq-stats { min-width:0 }
+  .aq-title { min-height:60px; padding-block:8px }
+  .aq-timeline .aq-subhead { padding-block:8px; min-height:56px }
+  .aq-timeline .aq-legend { gap:7px }
+  .aq-hours { grid-template-columns:repeat(6,minmax(0,1fr)); gap:5px }
+  .aq-stats { margin:0; padding-left:16px; border:0; border-left:1px solid var(--aq-line) }
+  .aq-metrics { padding-block:9px }
+  .aq-track { margin-top:5px }
+  .aq-issues button { font-size:12px; gap:3px }
+  .as-metrics { margin:10px 0 12px; align-items:start }
+  .as-metrics b { font-size:16px }
+  .as-metrics button small:last-child { font-size:11px }
+  .as-info { align-items:flex-start; flex-direction:column; gap:1px }
+  .as-info small { font-size:12px }
+  .as-plot svg { height:clamp(76px,calc(100dvh - 650px),200px) }
+}
+@media(min-width:1100px) and (max-height:790px) {
+  .aq-body { --aq-height:max(440px,calc(100dvh - 216px)) }
+  .aq-timeline .aq-hours button { min-height:39px }
+  .aq-timeline .aq-track { margin-top:2px }
+}
+@media(prefers-reduced-motion:no-preference) {
+  .aq-row,.aq-hours button,.aq-tabs button { transition:background-color .16s,color .16s }
+  .aq-hours button:active { transform:scale(.95) }
+  .aq-track,.as-plot { animation:aq-in .24s ease-out }
+}
+@keyframes aq-in { from { opacity:.35; transform:translateY(3px) } }

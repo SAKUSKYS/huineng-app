@@ -433,6 +433,12 @@ function detailPoint(panel,p) {
       changeAnalysis('compare',p.id)
     }))
   }
+  if (sitePermission('analysis.view','monitor.view','devices.view')) {
+    info.append(relation('coveragePoint','采集质量与历史统计',()=>{
+      closeSheet()
+      changeAnalysis('coverage',p.id)
+    }))
+  }
   window.switchPanel.link(info,[p])
   if (p.device) info.append(deviceLink(p.device))
   const alarms = events().filter(a=>a.pointId===p.id)
