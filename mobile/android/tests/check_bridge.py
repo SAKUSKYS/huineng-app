@@ -55,7 +55,8 @@ def check(live):
         subprocess.run([java_tool("javac"), "-encoding", "UTF-8", "-d", classes, "-cp", jar,
                         SRC / "StationPolicy.java", SRC / "StationBridge.java", SRC / "SwitchRequest.java",
                         SRC / "AlarmTasks.java", SRC / "WidgetSnapshot.java", TESTS / "NotificationDataTest.java",
-                        SRC / "InspectionAccess.java", SRC / "AlarmDelta.java", TESTS / "AlarmDeltaTest.java",
+                        SRC / "InspectionAccess.java", SRC / "AlarmDelta.java", SRC / "AlarmReminders.java",
+                        TESTS / "AlarmDeltaTest.java",
                         TESTS / "host/android/os/SystemClock.java",
                         TESTS / "StationPolicyTest.java", TESTS / "StationHistoryTest.java"], check=True)
         subprocess.run([java_tool("java"), "-cp", os.pathsep.join([str(classes), str(jar)]),

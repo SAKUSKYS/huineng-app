@@ -14,10 +14,14 @@ final class AlarmDelta {
     private static final int KEEP = 4096;
     private final LinkedHashSet<String> recent = new LinkedHashSet<>();
     private boolean initialized;
-    private int active;
+    private int active, filtered;
 
     int activeCount() {
         return active;
+    }
+
+    int filteredCount() {
+        return filtered;
     }
 
     static final class Event {
@@ -36,7 +40,7 @@ final class AlarmDelta {
         if (events == null) return null;
         Set<String> present = new HashSet<>();
         List<Event> delta = new ArrayList<>();
-        int count = 0;
+        int count = 0, below = 0;
         for (int i = 0; i < events.length(); i++) {
             JSONObject row = events.optJSONObject(i);
             if (row == null || !(row.opt("id") instanceof String) || !(row.opt("start") instanceof Number)
@@ -50,8 +54,10 @@ final class AlarmDelta {
             if (!row.has("end") || (!row.isNull("end") && !(row.opt("end") instanceof Number))) return null;
             if (present.add(key) && row.isNull("end") && !row.optBoolean("closedManually")) {
                 count++;
-                if (initialized && minimum > 0 && level >= minimum && !recent.contains(key))
-                    delta.add(new Event(level, start));
+                if (initialized && minimum > 0 && !recent.contains(key)) {
+                    if (level >= minimum) delta.add(new Event(level, start));
+                    else below++;
+                }
             }
         }
         // Keep every visible record even on busy sites, plus recently absent records
@@ -60,6 +66,7 @@ final class AlarmDelta {
         while (recent.size() > KEEP) recent.remove(recent.iterator().next());
         recent.addAll(present);
         active = count;
+        filtered = below;
         initialized = true;
         return delta;
     }

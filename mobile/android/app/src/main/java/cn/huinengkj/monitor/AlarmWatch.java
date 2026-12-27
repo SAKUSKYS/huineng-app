@@ -48,7 +48,7 @@ public final class AlarmWatch implements StationBridge.AlertSink {
     private final Consumer<String> deliver;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<String> unavailable = new HashSet<>();
-    private AlarmDelta delta = new AlarmDelta();
+    private AlarmReminders reminders = new AlarmReminders();
     private AlarmTasks jobs = new AlarmTasks(), visits = new AlarmTasks();
     private WidgetSnapshot snapshot = new WidgetSnapshot();
     private String scope, nonce, username = "", name = "", duty, dutyMessage = "";
@@ -121,6 +121,8 @@ public final class AlarmWatch implements StationBridge.AlertSink {
                 || canOrder && !allowed(WORK) || canPlan && !allowed(VISIT) || !allowed(DutyService.CHANNEL));
         try {
             return new JSONObject().put("ready", live()).put("level", minimum)
+                    .put("alarm", canAlarm && live() ? reminders.status(System.currentTimeMillis())
+                            .put("offline", unavailable.contains(ALARMS)) : null)
                     .put("canAlarm", canAlarm).put("canOrder", canOrder).put("canPlan", canPlan)
                     .put("orders", orders).put("plans", plans).put("enabled", enabled)
                     .put("allowed", allowed(CHANNEL)).put("blocked", blocked)
@@ -136,6 +138,16 @@ public final class AlarmWatch implements StationBridge.AlertSink {
 
     @JavascriptInterface public synchronized void configure(int level) {
         if (level >= 0 && level <= 3) chooseLater(CHANNEL, level);
+    }
+
+    @JavascriptInterface public synchronized void configureQuiet(boolean enabled, int start, int end, boolean urgent) {
+        if (!live() || !visible || !canAlarm || pending != null || minimum == 0) return;
+        if (reminders.configure(enabled, start, end, urgent)) {
+            preferences.edit().putBoolean("quiet." + scope, enabled)
+                    .putInt("quietStart." + scope, start).putInt("quietEnd." + scope, end)
+                    .putBoolean("quietUrgent." + scope, urgent).apply();
+        }
+        changed();
     }
 
     @JavascriptInterface public synchronized void configureTask(String kind, boolean enabled) {
@@ -228,6 +240,10 @@ public final class AlarmWatch implements StationBridge.AlertSink {
         plans = canPlan && preferences.getInt("planAlerts." + scope, 0) == 1;
         share = preferences.getBoolean("widget." + scope, false);
         if (!canAlarm) revoke(ALARMS);
+        else reminders.configure(preferences.getBoolean("quiet." + scope, false),
+                preferences.getInt("quietStart." + scope, reminders.start),
+                preferences.getInt("quietEnd." + scope, reminders.end),
+                preferences.getBoolean("quietUrgent." + scope, true));
         if (!canOrder) revoke(ORDERS);
         if (!canPlan) revoke(PLANS);
         renderWidget();
@@ -239,7 +255,7 @@ public final class AlarmWatch implements StationBridge.AlertSink {
         if (ALARMS.equals(path)) {
             canAlarm = false;
             minimum = 0;
-            delta = new AlarmDelta();
+            reminders = new AlarmReminders();
             dismiss(CHANNEL);
         } else if (ORDERS.equals(path)) {
             canOrder = orders = false;
@@ -264,18 +280,20 @@ public final class AlarmWatch implements StationBridge.AlertSink {
 
     @Override public synchronized void accept(String key, JSONArray events) {
         if (!live() || !scope.equals(key) || !canAlarm) return;
-        List<AlarmDelta.Event> eventsToShow = delta.update(events, minimum);
+        long now = System.currentTimeMillis();
+        List<AlarmDelta.Event> eventsToShow = reminders.update(events, minimum, minimum > 0 && allowed(CHANNEL), now);
         if (eventsToShow == null) {
             feed(key, ALARMS, null, 0);
             return;
         }
-        lastCheck = System.currentTimeMillis();
+        lastCheck = now;
         unavailable.remove(ALARMS);
         if (share && widget) {
-            snapshot.alarms(delta.activeCount(), lastCheck);
+            snapshot.alarms(reminders.activeCount(), lastCheck);
             queueWidget();
         }
-        if (!eventsToShow.isEmpty() && allowed(CHANNEL)) notifyEvents(eventsToShow);
+        if (!eventsToShow.isEmpty()) notifyEvents(eventsToShow);
+        if (minimum > 0) changed();
     }
 
     @Override public synchronized void feed(String key, String path, JSONObject data, int status) {
@@ -304,6 +322,7 @@ public final class AlarmWatch implements StationBridge.AlertSink {
             if (ORDERS.equals(path) || PLANS.equals(path)) lastCheck = System.currentTimeMillis();
         } else if (status != 403 && status != 404) {
             unavailable.add(path);
+            if (ALARMS.equals(path)) changed();
             snapshot.fail(path, status >= 400 && status < 500);
         }
         if (share && widget && (TELEMETRY.equals(path) || ALARMS.equals(path))) {
@@ -319,13 +338,13 @@ public final class AlarmWatch implements StationBridge.AlertSink {
         int count = Math.min(batch.size(), INDIVIDUAL_LIMIT);
         for (int i = 0; i < count; i++) {
             AlarmDelta.Event alarm = batch.get(i);
-            post(CHANNEL, "ALARMS", LEVEL[alarm.level] + "告警", "点按查看站点告警记录", alarm.start);
+            reminders.record(1, post(CHANNEL, "ALARMS", LEVEL[alarm.level] + "告警", "点按查看站点告警记录", alarm.start));
         }
         if (batch.size() > count) {
             int[] more = new int[4];
             for (int i = count; i < batch.size(); i++) more[batch.get(i).level]++;
-            post(CHANNEL, "ALARMS", "另有 " + (batch.size() - count) + " 条新告警",
-                    "紧急 " + more[3] + " · 严重 " + more[2] + " · 普通 " + more[1], lastCheck);
+            reminders.record(batch.size() - count, post(CHANNEL, "ALARMS", "另有 " + (batch.size() - count) + " 条新告警",
+                    "紧急 " + more[3] + " · 严重 " + more[2] + " · 普通 " + more[1], lastCheck));
         }
     }
 
@@ -337,7 +356,7 @@ public final class AlarmWatch implements StationBridge.AlertSink {
         else if (plans && allowed(VISIT)) post(VISIT, "PLANS", "巡检通知预览", "点按打开巡检计划", now);
     }
 
-    private void post(String channel, String page, String title, String message, long time) {
+    private boolean post(String channel, String page, String title, String message, long time) {
         // The OS receives no credentials, record IDs, free text or arbitrary destination.
         Notification notification = new Notification.Builder(activity, channel)
                 .setSmallIcon(R.drawable.ic_alarm).setColor(0xff2378cd)
@@ -347,8 +366,10 @@ public final class AlarmWatch implements StationBridge.AlertSink {
                 .setContentIntent(StationWidget.open(activity, nonce, page)).setAutoCancel(true).build();
         try {
             messages.notify(channel, ++sequence, notification);
+            return true;
         } catch (SecurityException revoked) {
             reconcile();
+            return false;
         }
     }
 
@@ -574,7 +595,7 @@ public final class AlarmWatch implements StationBridge.AlertSink {
         expires = lastCheck = 0;
         canAlarm = canOrder = canPlan = canPower = orders = plans = share = false;
         unavailable.clear();
-        delta = new AlarmDelta();
+        reminders = new AlarmReminders();
         jobs = new AlarmTasks();
         visits = new AlarmTasks();
         snapshot = new WidgetSnapshot();

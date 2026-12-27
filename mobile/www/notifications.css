@@ -1,0 +1,24 @@
+#alarmPolicy {
+  padding:0 0 4px; border-block:1px solid var(--rule); margin-bottom:4px;
+}
+#alarmPolicy .quiet-range { display:grid; grid-template-columns:1fr 1fr; gap:12px }
+#alarmPolicy .quiet-range label { color:var(--muted); font-size:13px }
+#alarmPolicy .quiet-range select { color:var(--ink); width:100%; margin-top:6px }
+#alarmPolicy summary {
+  display:flex; align-items:center; gap:8px; cursor:pointer; min-height:44px; font-size:14px;
+}
+#alarmPolicy summary::after {
+  content:""; width:7px; height:7px; border-right:2px solid var(--muted);
+  border-bottom:2px solid var(--muted); transform:rotate(45deg); margin:-4px 4px 0 0;
+}
+#alarmPolicy details[open] summary::after { transform:rotate(225deg); margin-top:4px }
+#alarmPolicy summary span { margin-left:auto; font-size:13px }
+#alarmPolicy .diagnosis {
+  display:grid; grid-template-columns:repeat(auto-fit,minmax(115px,1fr)); gap:8px 16px; margin:10px 0;
+}
+#alarmPolicy .diagnosis div { display:flex; align-items:center; gap:8px }
+#alarmPolicy .diagnosis div small { flex:none }
+#alarmPolicy .diagnosis b { font-size:16px; font-weight:500 }
+#alarmPolicy details small { display:block }
+#alarmPolicy details p { margin:4px 0; font-size:13px }
+#alarmPolicy details[open] { padding-bottom:10px }

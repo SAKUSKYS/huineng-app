@@ -7,7 +7,7 @@
   if (!api?.configureTask) return
   const box = $('alertOptions')
   const actions = $('alertHint').parentElement
-  function option(id, title, change) {
+  function option(id, title, change, parent = box) {
     const label = el('label','setting',title)
     const select = el('select')
     select.id = id
@@ -15,7 +15,7 @@
     select.add(new Option('开启','1'))
     select.onchange = () => change(select.value==='1')
     label.append(select)
-    box.append(label)
+    parent.append(label)
     return select
   }
   function help(text) {
@@ -25,6 +25,89 @@
     box.append(line)
     return hint
   }
+  function alarmPolicy() {
+    const panel = el('div')
+    panel.id = 'alarmPolicy'
+    panel.hidden = true
+    box.append(panel)
+    const quiet = option('alarmQuiet','告警免打扰',save,panel)
+    const hours = el('div')
+    const range = el('div','quiet-range')
+    const hint = el('small')
+    hours.append(range)
+    const start = time('quietStart','开始时间')
+    const end = time('quietEnd','结束时间')
+    const urgent = option('quietUrgent','紧急告警例外',save,hours)
+    hours.append(hint)
+    const diagnosis = el('details')
+    const title = el('summary','','告警通知诊断')
+    const status = el('span')
+    title.append(status)
+    const check = el('p'), recent = el('p')
+    const totals = el('div','diagnosis')
+    const counts = {}
+    for (const [key,label] of Object.entries({submitted:'提交系统',filtered:'级别过滤',silenced:'免打扰',blocked:'系统受限'})) {
+      const item = el('div')
+      counts[key] = el('b')
+      item.append(el('small','',label),counts[key])
+      totals.append(item)
+    }
+    diagnosis.append(title,check,recent,totals,el('small','',
+      '本次登录期间，仅统计开启通知后新发现的未恢复告警。首次读取作为基准，试发不计入。按告警条数统计，提交系统不代表已送达。'))
+    panel.append(hours,diagnosis)
+
+    function time(id,label) {
+      const line = el('label','',label)
+      const select = el('select')
+      select.id = id
+      const pad = n => String(n).padStart(2,'0')
+      for (let i = 0; i < 1440; i += 15) {
+        select.add(new Option(pad(Math.floor(i/60))+':'+pad(i%60),String(i)))
+      }
+      select.onchange = save
+      line.append(select)
+      range.append(line)
+      return select
+    }
+    function save() {
+      api.configureQuiet(quiet.value==='1',Number(start.value),Number(end.value),urgent.value==='1')
+    }
+    let timer
+    return (s,locked) => {
+      clearTimeout(timer)
+      const a = s.alarm
+      panel.hidden = !s.ready || !s.canAlarm || !s.level || !a
+      if (panel.hidden) {
+        diagnosis.open = false
+        return
+      }
+      reflect(quiet,true,a.enabled,locked)
+      hours.hidden = !a.enabled
+      reflect(urgent,true,a.urgent,locked)
+      for (const [select,value,other] of [[start,a.start,a.end],[end,a.end,a.start]]) {
+        select.value = String(value)
+        select.disabled = locked
+        const previous = select.querySelector('option[disabled]')
+        if (previous && Number(previous.value)!==other) previous.disabled = false
+        if (!select.options[other/15].disabled) select.options[other/15].disabled = true
+      }
+      end.parentElement.firstChild.textContent = a.start>a.end ? '结束时间（次日）' : '结束时间'
+      hint.textContent = '按本机检查时间，'+(a.urgent ? '时段内仅提醒紧急告警。' : '时段内所有告警均静默。')+
+        '静默告警不补发。工单、巡检和手动试发不受影响。'
+      status.textContent = !s.allowed ? '系统通知已关闭' : a.offline ? '告警读取失败' :
+        !a.checked ? '等待首次读取' : a.active ? a.urgent ? '当前仅提醒紧急' : '当前静默' : '通道已开启'
+      status.className = !s.allowed || a.offline || a.active ? 'warn' : a.checked ? 'ok' : 'small'
+      check.textContent = '上次成功读取　'+date(a.checked,true)
+      recent.textContent = '上次提交系统　'+date(a.lastSubmitted,true)
+      for (const [key,count] of Object.entries(counts)) count.textContent = a[key]
+      if (a.enabled && tab==='profile' && !document.hidden) {
+        timer = setTimeout(() => {
+          if (tab==='profile' && !document.hidden) window.onHuinengAlerts()
+        }, 60050-Date.now()%60000)
+      }
+    }
+  }
+  const reflectPolicy = api.configureQuiet && alarmPolicy()
   const orders = option('orderAlerts','指派给我的工单',v => api.configureTask('orders',v))
   const plans = option('planAlerts','巡检到期提醒',v => api.configureTask('plans',v))
   const tasks = help('')
@@ -53,6 +136,7 @@
     const s = JSON.parse(api.status())
     const locked = !s.ready || s.pending
     reflect($('alertLevel'), s.canAlarm, s.level, locked)
+    reflectPolicy?.(s,locked)
     reflect(orders, s.canOrder, s.orders, locked)
     reflect(plans, s.canPlan, s.plans, locked)
     tasks.parentElement.hidden = !s.canOrder && !s.canPlan
