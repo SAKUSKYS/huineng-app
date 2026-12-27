@@ -26,6 +26,11 @@ window.calculated = (() => {
   }
   const matches = (a,b)=>a.id===b.id && a.version===b.version && a.formula===b.formula &&
     a.unit===b.unit && a.gatewayId===b.gatewayId && a.source===b.source
+  function validList(data) {
+    return time(data?.generatedAt) && Array.isArray(data.items) &&
+      data.items.length<=64 && data.items.every(validPoint) &&
+      new Set(data.items.map(p=>p.id)).size===data.items.length
+  }
   function validTrace(data,p) {
     return time(data?.generatedAt) && validPoint(data.item) && matches(data.item,p) &&
       Array.isArray(data.samples) && data.samples.length<=3001 && data.samples.every((s,i,rows)=>
@@ -55,7 +60,7 @@ window.calculated = (() => {
     b.append(icon(symbol))
     return b
   }
-  function open() {
+  function open(id) {
     if (!allowed() || !feed || desk) return
     const modal=el('dialog'), left=el('div','calc-list'), detail=el('article')
     modal.id='calculated'
@@ -81,7 +86,7 @@ window.calculated = (() => {
     const body=el('div','calc-body')
     body.append(left,detail)
     modal.append(header,status,body)
-    const d=desk={epoch,origin,modal,refresh,status,detail,search,counter,entries,items:[],request:0}
+    const d=desk={id,epoch,origin,modal,refresh,status,detail,search,counter,entries,items:[],request:0}
     search.oninput=()=>{
       entries.scrollTop=0
       const rows=filtered(d)
@@ -138,9 +143,7 @@ window.calculated = (() => {
     d.busy=false
     d.refresh.disabled=false
     if (!current(d)) { d.feedAt=0; return }
-    if (status===200 && time(data?.generatedAt) && Array.isArray(data.items) &&
-        data.items.length<=64 && data.items.every(validPoint) &&
-        new Set(data.items.map(p=>p.id)).size===data.items.length) {
+    if (status===200 && validList(data)) {
       d.error=''
       d.at=Date.now()
       clearTimeout(d.expiry)
@@ -279,5 +282,5 @@ window.calculated = (() => {
     else draw(desk)
   })
   window.addEventListener('offline',sync)
-  return {open,back,reset,sync}
+  return {open,back,reset,sync,validList,validTrace,matches,number}
 })()

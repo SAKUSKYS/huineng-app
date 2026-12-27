@@ -3,7 +3,8 @@
 // The wall and comparison share the foreground station session. Only the
 // layout belongs in preferences. Samples and alarm state stay in memory.
 window.watchDesk = (() => {
-  const kinds = {curve:'曲线',meter:'仪表',status:'设备状态'}
+  const kinds = {curve:'曲线',meter:'仪表',status:'设备状态',calculated:'虚拟测点'}
+  const canCalculate = ()=>sitePermission('devices.view')
   const titles = {wall:'值守看板',edit:'自定义看板',compare:'设备对比'}
   const colors = ['#86c3ff','#56d8bd','#ffbe7a','#c9acff']
   const maximum = 6
@@ -60,7 +61,8 @@ window.watchDesk = (() => {
       const pages = [{name:prefs.name,items:prefs.items},...(prefs.more || [])]
       if (pages.length>pageLimit || pages.some(p=>!Array.isArray(p.items) || !p.items.length ||
         p.items.length>maximum || !p.items.every(item=>item && Object.hasOwn(kinds,item.kind) &&
-          typeof item.id==='string' && item.id.length>0 && item.id.length<=128))) return
+          typeof item.id==='string' && item.id.length>0 && item.id.length<=128 &&
+          (item.kind!=='calculated' || /^calc-[0-9a-f]{32}$/.test(item.id))))) return
       layout = pages.map((p,i)=>({name:typeof p.name==='string' && p.name.trim()?p.name.slice(0,16):'看板 '+(i+1),items:p.items}))
       if (durations.some(([s])=>s===prefs.seconds)) seconds=prefs.seconds
     } catch (_) { /* A fresh installation starts with the station defaults. */ }
@@ -133,8 +135,12 @@ window.watchDesk = (() => {
       const tick = () => {
         const now=Date.now()
         time.textContent = date(now)
+        if (view?.virtual?.at && now-view.virtual.at>30000 && !view.virtual.expired) {
+          view.virtual.expired=true
+          wallValues()
+        }
         if (!seconds || !view?.next || view.paused || layout?.length<2) return
-        if (document.hidden || feed?.error || !view.points?.size) view.next=now+seconds*1000
+        if (document.hidden || feed?.error || !view.points?.size || $('calculated')) view.next=now+seconds*1000
         else if (now>=view.next) turnPage(1)
       }
       tick()
@@ -144,6 +150,7 @@ window.watchDesk = (() => {
     if (kind!=='edit' && !sample) {
       header.append(control('刷新','refresh',()=>{
         history.clear()
+        if (view.virtual) view.virtual.refresh=true
         refresh()
         update()
       }))
@@ -189,11 +196,12 @@ window.watchDesk = (() => {
     view.devices = devices
     const points = allPoints()
     view.points = new Map(points.map(p=>[p.id,p]))
-    const signature = JSON.stringify([frame().site?.instanceId,frame().site?.id,gateway().gatewayId,
+    const signature = JSON.stringify([frame().site?.instanceId,frame().site?.id,gateway().gatewayId,canCalculate(),
       points.map(p=>[p.id,p.name,p.device,p.unit,p.gatewayId])])
     const changed = signature!==view.signature
     view.signature = signature
     if (!points.length) {
+      view.virtual=null
       if (!feed.data) history.clear()
       view.plots = []
       view.body.replaceChildren(el('p','empty',feed.error || (!feed.at?'等待站点数据':'本站暂无测点')))
@@ -203,11 +211,13 @@ window.watchDesk = (() => {
     readLayout()
     if (oldSite!==layoutSite) {
       history.clear()
+      view.virtual=view.tileKind=null
       view.pages = view.ids = null
       view.next=0
       view.paused=false
       view.dialog.querySelector('.wd-pages')?.remove()
     }
+    if (!canCalculate()) view.virtual=view.tileKind=null
     if (view.kind==='edit') {
       if (changed) editor()
       return
@@ -219,8 +229,12 @@ window.watchDesk = (() => {
       else wall()
     }
     if (view.kind==='compare') compareValues()
-    else wallValues()
+    else {
+      if (view.tiles.some(t=>t?.kind==='calculated')) syncVirtual()
+      wallValues()
+    }
     for (const plot of view.plots) {
+      if (plot.virtual) continue
       plot.lines = plot.ids.map(id=>id ? load(view.points.get(id)) : {error:'无对应测点'})
     }
     redraw()
@@ -229,6 +243,7 @@ window.watchDesk = (() => {
   function turnPage(step) {
     if (view?.kind!=='wall' || !layout?.length) return
     page=(page+step+layout.length)%layout.length
+    view.virtual=null
     view.signature=null
     update()
   }
@@ -302,6 +317,7 @@ window.watchDesk = (() => {
     }
     editPages()
     const items = view.pages[view.page].items
+    if (view.tileKind==='calculated' || items.some(t=>t.kind==='calculated')) syncVirtual()
     const list = el('div','wd-items')
     const panel = el('div','wd-config')
     const form = el('div','wd-picker')
@@ -325,7 +341,8 @@ window.watchDesk = (() => {
       const p = points.get(id)
       const name = devices.get(kind==='status'?id:hostId(id))?.name
       const text = el('div')
-      const target = kind==='status' ? name : p ? name+' · '+(p.name || id) : ''
+      const target = kind==='calculated' ? view.virtual?.points.get(id)?.name || (view.virtual?.busy?'读取中…':'') :
+        kind==='status' ? name : p ? name+' · '+(p.name || id) : ''
       text.append(el('small','',(i+1)+'  /  '+kinds[kind]),el('strong',target?'':'warn',target || '目标不可用'))
       row.append(text)
       for (const [step,label,symbol] of [[-1,'上移','back'],[1,'下移','next'],[0,'移除','close']]) {
@@ -349,10 +366,12 @@ window.watchDesk = (() => {
     function options() {
       message.textContent = ''
       for (const b of modes.children) b.setAttribute('aria-pressed',String(b.dataset.kind===kind))
-      const candidates = devices.get(device).rows.filter(numeric)
-      const preferred = first(candidates)
-      const measure = picker('选择测点',candidates.map(p=>[p.id,
-        (p.name || p.id)+(p.unit?' ('+p.unit+')':'')+' · '+p.id]),preferred?.id,validate)
+      const virtual=kind==='calculated'
+      if (virtual) syncVirtual()
+      const candidates = virtual ? [...view.virtual.points.values()] : devices.get(device).rows.filter(numeric)
+      const preferred = virtual ? candidates[0] : first(candidates)
+      const measure = picker(virtual?'选择虚拟测点':'选择测点',candidates.map(p=>[p.id,
+        (p.name || p.id)+(p.unit?' ('+p.unit+')':'')+' · '+(virtual?p.gatewayId:p.id)]),preferred?.id,validate)
       const add = control('添加到看板','plus',()=>{
         items.push({kind,id:kind==='status'?device:measure.value})
         editor()
@@ -360,17 +379,24 @@ window.watchDesk = (() => {
       function validate() {
         const id = kind==='status'?device:measure.value
         const duplicate = items.some(item=>item.kind===kind && item.id===id)
-        const hint = items.length>=maximum ? '已满 6 项，可先移除一项' : !id ? '没有可用测点' :
+        const hint = virtual && feed.error ? '连接中断' :
+          virtual && view.virtual.busy ? '正在读取虚拟测点…' :
+          virtual && view.virtual.error ? view.virtual.error :
+          items.length>=maximum ? '已满 6 项，可先移除一项' : !id ? '没有可用测点' :
           duplicate ? '已在看板中' : ''
         add.disabled = !!hint
         message.textContent = hint
       }
-      form.replaceChildren(el('small','','设备'),select)
-      if (kind!=='status') form.append(el('small','','测点'),measure)
+      if (virtual) form.replaceChildren(el('small','','虚拟测点 · 来源网关'),measure)
+      else {
+        form.replaceChildren(el('small','','设备'),select)
+        if (kind!=='status') form.append(el('small','','测点'),measure)
+      }
       form.append(add,message)
       validate()
     }
     for (const [key,label] of Object.entries(kinds)) {
+      if (key==='calculated' && !canCalculate()) continue
       const b = button('',label,()=>{ kind = view.tileKind = key; options() })
       b.dataset.kind = key
       modes.append(b)
@@ -382,6 +408,121 @@ window.watchDesk = (() => {
     body.replaceChildren(list,panel)
   }
 
+  // Calculated values and traces have distinct station permissions. Keep both
+  // out of the physical device index and discard the cache on page changes.
+  async function syncVirtual() {
+    if (!canCalculate()) return
+    const d=view.virtual ||= {points:new Map(),lines:new Map(),epoch,origin}
+    const editing=view.kind==='edit'
+    if (!sitePermission('analysis.view')) d.lines.clear()
+    if (d.busy || document.hidden || $('calculated') || feed.error ||
+        !d.refresh && (editing ? d.checked!=null : d.checked===feed.at)) return
+    const current=()=>view?.virtual===d && d.epoch===epoch && d.origin===origin && canCalculate()
+    const force=d.refresh || $('interval').value==='0'
+    d.refresh=false
+    d.checked=feed.at
+    d.busy=true
+    const {status,data}=await station.request(origin,'calculated-points')
+    if (!current()) return
+    d.busy=false
+    if (status===401) {
+      clear()
+      entry('credentials','会话已过期，请重新登录。')
+      return
+    }
+    if (status===200 && calculated.validList(data)) {
+      d.error=''
+      d.at=Date.now()
+      d.expired=false
+      d.history=data.canHistory!==false && sitePermission('analysis.view')
+      d.points=new Map(data.items.map(p=>[p.id,p]))
+      for (const [id,line] of d.lines) {
+        const p=d.points.get(id)
+        if (!d.history || !p || !calculated.matches(line.point,p)) d.lines.delete(id)
+      }
+    } else if (status>=400 && status<500) {
+      d.points.clear()
+      d.lines.clear()
+      d.error=status===404?'本站未提供虚拟测点':status===403?'无虚拟测点权限':'暂时无法查看虚拟测点'
+    } else d.error=status===200?'数据格式异常':'连接中断'
+    if (editing) return editor()
+    if (d.history && !d.error && !document.hidden) {
+      for (const tile of view.tiles) {
+        if (tile?.kind!=='calculated') continue
+        const p=d.points.get(tile.id)
+        if (!p) continue
+        const previous=d.lines.get(p.id)
+        if (previous && (previous.pending || !force && Date.now()-previous.at<15000)) continue
+        const line={...previous,point:p,pending:true,error:'正在读取趋势…'}
+        d.lines.set(p.id,line)
+        station.request(origin,'calculated-points?id='+p.id).then(response=>{
+          if (!current() || d.lines.get(p.id)!==line || !sitePermission('analysis.view')) return
+          if (response.status===401) {
+            clear()
+            entry('credentials','会话已过期，请重新登录。')
+            return
+          }
+          line.pending=false
+          line.at=Date.now()
+          if (response.status===200 && calculated.validTrace(response.data,p)) {
+            const rows=response.data.samples
+            if (rows.length) {
+              line.rows=rows
+              line.low=Math.min(...rows.map(r=>r.value))
+              line.high=Math.max(...rows.map(r=>r.value))
+              line.gap=Infinity // Station marks all gaps using breakBefore.
+            } else {
+              line.rows=null
+              line.error='近 5 分钟暂无数据'
+            }
+          } else if (response.status===403) {
+            d.lines.clear()
+            d.history=false
+          } else if (response.status===404 || response.status===200) {
+            d.points.delete(p.id)
+            d.lines.delete(p.id)
+          } else {
+            line.rows=null
+            line.error='趋势读取失败'
+          }
+          wallValues()
+          redraw()
+        })
+      }
+    }
+    wallValues()
+    redraw()
+  }
+  function virtualValue({id,label,value,info,card,chart}) {
+    const d=view.virtual
+    const p=d?.points.get(id)
+    const error=!canCalculate()?'无虚拟测点权限':feed.error || navigator.onLine===false?'连接中断':d?.error
+    if (!p) {
+      label.replaceChildren(el('h3','','虚拟测点'))
+      value.replaceChildren()
+      info.replaceChildren()
+      chart.lines=[{error:error || (d?.busy?'正在读取虚拟测点…':'目标不可用，请重新选择')}]
+      return
+    }
+    const invalid=error || p.reason || (Date.now()-d.at>30000?'数据已过期':p.stale?'失效':'')
+    card.classList.toggle('wd-stale',!!invalid)
+    const originLabel=(p.source==='ingest'?'现场采集':'网关上报')+(invalid?' · '+p.gatewayId:'')
+    if (label.firstChild?.textContent!==p.name || label.lastChild?.textContent!==originLabel) {
+      const title=button('wd-formula',p.name,()=>calculated.open(id))
+      title.append(icon('next'))
+      label.replaceChildren(title,el('small','',originLabel))
+    }
+    const current=el('span',invalid?'warn':'')
+    current.append(el('b','',calculated.number(p.value)),el('small','',p.unit))
+    if (invalid) current.append(el('small','warn',p.value==null?'失效':'上次值'))
+    value.replaceChildren(current)
+    const history=d.history && sitePermission('analysis.view')
+    const line=d.lines.get(id)
+    chart.lines=[history && line || {error:history?'趋势待更新':'无历史查看权限'}]
+    info.replaceChildren(el('span',invalid?'warn':'',invalid || p.gatewayId),
+      el('span','','接收 '+(p.lastReceivedAt?date(p.lastReceivedAt):'—')))
+    if (history && line?.rows && !invalid) info.prepend(el('span','','近 5 分钟'))
+  }
   function plot(parent,ids,meter=false) {
     const box = el('div',meter?'wd-plot wd-scale':'wd-plot')
     const canvas = el('canvas')
@@ -405,6 +546,12 @@ window.watchDesk = (() => {
       const info = el('div','wd-info')
       card.append(label,value)
       body.append(card)
+      if (kind==='calculated') {
+        const chart=plot(card,[id])
+        chart.virtual=true
+        card.append(info)
+        return {kind,id,label,value,info,card,chart}
+      }
       const item = view.devices.get(kind==='status'?id:hostId(id))
       const p = view.points.get(id)
       if (!item || (kind!=='status' && !p)) {
@@ -435,6 +582,10 @@ window.watchDesk = (() => {
     for (const tile of view.tiles) {
       if (!tile) continue
       const {kind,id,value,info,card} = tile
+      if (kind==='calculated') {
+        virtualValue(tile)
+        continue
+      }
       if (kind==='status') {
         const item = view.devices.get(id)
         const {rows,status,fault} = item
@@ -725,7 +876,7 @@ window.watchDesk = (() => {
         const first = j
         ctx.beginPath()
         ctx.moveTo(x(rows[j].time),y(rows[j].value))
-        while (rows[j+1] && rows[j+1].value!==null && rows[j+1].time-rows[j].time<=line.gap) {
+        while (rows[j+1] && !rows[j+1].breakBefore && rows[j+1].value!==null && rows[j+1].time-rows[j].time<=line.gap) {
           j++
           ctx.lineTo(x(rows[j].time),y(rows[j].value))
         }

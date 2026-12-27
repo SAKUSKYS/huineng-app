@@ -84,6 +84,14 @@
 .wd-modes { display:flex; gap:4px; padding:4px; background:var(--bg); border-radius:10px }
 .wd-modes button { flex:1; color:var(--muted); white-space:nowrap; border-radius:8px }
 .wd-modes button[aria-pressed=true] { color:var(--ink); background:#26496c }
+.wd-formula { padding:0; margin-block:-10px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:clamp(17px,1.6vw,25px); font-weight:600; color:var(--accent); text-align:left }
+.wd-formula svg { width:16px; height:16px; vertical-align:middle }
+.wd-calculated .wd-label small { flex-shrink:0; max-width:55% }
+.wd-calculated .wd-info span:last-child { flex-shrink:0; white-space:nowrap }
+.wd-calculated .wd-info span:not(:last-child),.wd-calculated .wd-value>span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+@media (max-width:860px) {
+  .wd-config .wd-modes { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)) }
+}
 .wd-picker { margin:16px 0 }
 .wd-picker small { display:block; margin:12px 0 4px }
 .wd-picker select { font-size:15px }
