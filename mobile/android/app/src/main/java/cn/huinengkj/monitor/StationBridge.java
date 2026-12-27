@@ -517,11 +517,11 @@ public final class StationBridge {
                 reply(id, 403, error("当前账号无权查看本站巡检。"));
                 return;
             }
-            boolean energy = path.startsWith(ENERGY)
+            boolean historyRead = path.startsWith(ENERGY) || path.startsWith(QUALITY) || path.startsWith(STATISTICS)
                     || (path.startsWith("/api/history?") && (path.contains("&hours=168")
                     || path.contains("&end=")));
-            if (energy && !(signedIn && previous.viewEnergy)) {
-                reply(id, 403, error("当前账号无权查看本站能源历史。"));
+            if (historyRead && !(signedIn && previous.viewEnergy)) {
+                reply(id, 403, error("当前账号无权查看本站历史数据。"));
                 return;
             }
             if (path.startsWith(ORDERS) && !(signedIn && previous.viewOrders)) {

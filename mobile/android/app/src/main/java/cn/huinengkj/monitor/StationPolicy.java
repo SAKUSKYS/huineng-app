@@ -67,6 +67,15 @@ final class StationPolicy {
 
     static final String ENERGY = "/api/energy-history?hours=";
 
+    static final String QUALITY = "/api/history-quality";
+    static final String STATISTICS = "/api/history-statistics?point=";
+    private static final String DATE = "[0-9]{4}-(?:0[1-9]|1[0-2])-(?:0[1-9]|[12][0-9]|3[01])";
+    private static final Pattern QUALITY_QUERY = Pattern.compile(QUALITY + "(?:[?]date=" + DATE + ")?");
+    private static final Pattern STATISTICS_QUERY = Pattern.compile(
+            Pattern.quote(STATISTICS) + "([A-Za-z0-9_-]+[.][A-Za-z0-9_-]+)&days=(?:" +
+            "1(?:&date=" + DATE + ")?(?:&hour=(?:[0-9]|1[0-9]|2[0-3]))?" +
+            "|(?:7|30|90|365)(?:&date=" + DATE + ")?)");
+
     // Customer point IDs are ASCII device.measure pairs. encodeURIComponent leaves them unchanged.
     private static final Pattern HISTORY = Pattern.compile(
             "/api/history\\?point=([A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)&hours=(?:(?:1|6)(?:&end=[1-9][0-9]{11,15})?|24|168(?:&resolution=5m)?)");
@@ -83,6 +92,11 @@ final class StationPolicy {
             if (path.startsWith(RECORD_DETAIL)) return RECORD_ID.matcher(path.substring(RECORD_DETAIL.length())).matches();
             if (path.startsWith(ORDER_DETAIL)) return ORDER_ID.matcher(path.substring(ORDER_DETAIL.length())).matches();
             if (path.startsWith(DETAIL)) return ALARM_ID.matcher(path.substring(DETAIL.length())).matches();
+            if (path.startsWith(QUALITY)) return QUALITY_QUERY.matcher(path).matches();
+            if (path.startsWith(STATISTICS)) {
+                Matcher stats = STATISTICS_QUERY.matcher(path);
+                return path.length() <= 160 && stats.matches() && stats.end(1) - stats.start(1) <= 64;
+            }
             Matcher history = HISTORY.matcher(path);
             return history.matches() && history.end(1) - history.start(1) <= 64;
         }

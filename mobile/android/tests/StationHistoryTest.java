@@ -176,6 +176,9 @@ public final class StationHistoryTest {
                 response = "{\"plans\":[{\"id\":\"IP-000001\",\"revision\":1}],\"devices\":[\"一号柜\"]}";
             } else if (StationPolicy.RECORDS.equals(path)) {
                 response = "{\"records\":[{\"id\":\"IR-000001\",\"result\":\"abnormal\"}],\"devices\":[\"一号柜\"]}";
+            } else if (StationPolicy.QUALITY.equals(path) || "/api/history-statistics".equals(path)) {
+                check(exchange.getRequestHeaders().getFirst("X-Role") == null, "unexpected operator role");
+                response = "{}";
             } else if ("/api/energy-history".equals(path)) {
                 check(exchange.getRequestHeaders().getFirst("X-Role") == null, "energy operator header");
                 response = "{\"samples\":[{\"timestamp\":10,\"solarKw\":1.2,\"gapBefore\":true}],\"source\":\"simulation\"}";
@@ -211,6 +214,9 @@ public final class StationHistoryTest {
             JSONObject run = new JSONObject().put("id", "IP-000001").put("revision", 1).put("result", "normal");
             send(port, 243, StationPolicy.PLANS); expect(243, 403);
             send(port, 244, StationPolicy.ENERGY + "24"); expect(244, 403);
+            String stats = StationPolicy.STATISTICS + "in1.p&days=1&hour=0";
+            send(port, 270, StationPolicy.QUALITY); expect(270, 403);
+            send(port, 271, stats); expect(271, 403);
             send(port, 230, orders); expect(230, 403);
             send(port, 231, StationPolicy.SESSION); expect(231, 200);
             send(port, 232, orders); expect(232, 200);
@@ -245,6 +251,8 @@ public final class StationHistoryTest {
                 send(port, 251, StationPolicy.PLANS); expect(251, mayReadPlans ? 200 : 403);
                 send(port, 252, StationPolicy.RECORDS); expect(252, mayReadPlans ? 200 : 403);
                 send(port, 253, StationPolicy.ENERGY + "24"); expect(253, mayReadPlans ? 200 : 403);
+                send(port, 272, StationPolicy.QUALITY); expect(272, mayReadPlans ? 200 : 403);
+                send(port, 273, stats); expect(273, mayReadPlans ? 200 : 403);
                 if (!"no-alarms".equals(name)) {
                     send(port, 254, StationPolicy.EXECUTE, run); expect(254, 403);
                     send(port, 255, orders, inspectionOrder("IR-000001")); expect(255, 403);
@@ -267,6 +275,8 @@ public final class StationHistoryTest {
             send(port, 262, StationPolicy.ORDERS, inspectionOrder("IR-000001")); expect(262, 403);
             send(port, 263, HISTORY + "168"); expect(263, 403);
             send(port, 264, StationPolicy.ENERGY + "24"); expect(264, 403);
+            send(port, 274, StationPolicy.QUALITY); expect(274, 403);
+            send(port, 275, stats); expect(275, 403);
             check(writes.get() == 1 && executions.get() == 1, "denied writes left the bridge");
             System.out.println("Order, inspection and energy roles, station scope, expiry, SSO, lost and overlapping writes passed.");
         } finally {
@@ -783,6 +793,18 @@ public final class StationHistoryTest {
             if (Arrays.asList(args).contains("--live")) {
                 System.out.println("Local demo station on port 18741:");
                 test.histories(18741);
+                test.send(18741, 400, StationPolicy.SESSION);
+                test.expect(400, 200);
+                test.send(18741, 401, StationPolicy.QUALITY);
+                JSONObject quality = test.expect(401, 200);
+                JSONArray channels = quality.getJSONArray("channels");
+                check(channels.length() > 0 && channels.getJSONObject(0).getJSONArray("points").length() > 0,
+                        "station coverage");
+                test.send(18741, 402, StationPolicy.STATISTICS + "in1.p&days=1&hour=0");
+                JSONObject stats = test.expect(402, 200);
+                check(stats.getString("point").equals("in1.p") && stats.getLong("stepMs") == 60000
+                        && stats.getJSONArray("buckets").length() <= 60, "hourly statistics");
+                System.out.println("Station minute coverage and hourly statistics read successfully.");
             }
             check(test.callbacks.poll(200, TimeUnit.MILLISECONDS) == null, "duplicate callback");
         } finally {

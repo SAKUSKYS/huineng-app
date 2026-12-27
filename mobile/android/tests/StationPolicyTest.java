@@ -24,6 +24,24 @@ public final class StationPolicyTest {
         }
         expect(false, "DELETE", "/api/session/devices");
         String longest = new String(new char[62]).replace('\0', 'x') + ".p";
+        for (String suffix : new String[]{"", "?date=2026-01-01"}) {
+            expect(true, "GET", StationPolicy.QUALITY + suffix);
+            expect(false, "POST", StationPolicy.QUALITY + suffix);
+        }
+        for (String suffix : new String[]{"?date=2026-13-01", "?date=2026-12-32", "?date=2026-1-1",
+                "?date=2026-12-01&date=2026-12-02", "?gatewayId=any", "?point=in1.p", "/extra"}) {
+            expect(false, "GET", StationPolicy.QUALITY + suffix);
+        }
+        for (String suffix : new String[]{"1", "7", "30", "90", "365", "1&hour=0", "1&hour=23",
+                "1&date=2026-01-01&hour=9", "365&date=2026-12-27"}) {
+            String query = StationPolicy.STATISTICS + longest + "&days=" + suffix;
+            expect(true, "GET", query);
+            expect(false, "POST", query);
+        }
+        for (String suffix : new String[]{"0", "3", "01", "366", "1&hour=01", "1&hour=24", "7&hour=1",
+                "30&date=2026-01-01&hour=0", "1&point=x.y", "1&days=7", "1&date=2026-02-12&site=x"}) {
+            expect(false, "GET", StationPolicy.STATISTICS + "in1.p&days=" + suffix);
+        }
         for (String point : new String[]{"in1.p", "hv-spare.thdu", "pv2.irr", "ess1.soc", "M_4.u_A", longest}) {
             for (int hours : new int[]{1, 6, 24, 168}) {
                 String path = base + point + "&hours=" + hours;
@@ -36,6 +54,7 @@ public final class StationPolicyTest {
         for (String point : new String[]{"", ".p", "in1.", "in1..p", "a.b.c", longest + "a", "in1%2Ep",
                 "in1/p", "in1.p%26end%3D1", "in1.p&point=pv1.p", "../in1.p", "in1.p\n", "in1.p?"}) {
             expect(false, "GET", base + point + "&hours=1");
+            expect(false, "GET", StationPolicy.STATISTICS + point + "&days=1");
         }
         for (String suffix : new String[]{"", "0", "01", "1.0", "-1", "167", "168.0", "168&recent=1", "6&hours=24",
                 "1&recent=1", "24&", "1#fragment", "6\n", "1%00", "24/extra"}) {
