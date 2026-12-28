@@ -80,6 +80,10 @@ final class StationPolicy {
     }
 
     static final String ENERGY = "/api/energy-history?hours=";
+    static final String METER_BOOK = "/api/metering";
+    static final String METER_ENTRY = METER_BOOK + "/readings";
+    static final String FLEET = "/api/enterprise-operations";
+    static final String PROJECTS = "/api/project-directory";
     static final String SPARES = "/api/spare-parts";
     static final String FEEDERS = "/api/feeder-review?days=";
     static final String CIRCUIT = "/api/circuit-diagnostics?device=";
@@ -119,6 +123,9 @@ final class StationPolicy {
             "/api/history\\?point=([A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+)&hours=(?:(?:1|6)(?:&end=[1-9][0-9]{11,15})?|24|168(?:&resolution=5m)?)");
 
     static boolean allowed(String method, String path) {
+        if (METER_ENTRY.equals(path)) return "POST".equals(method);
+        if (path != null && path.startsWith(DEVICE_CARE))
+            return ("GET".equals(method) || "POST".equals(method)) && DEVICE_ID.matcher(path.substring(DEVICE_CARE.length())).matches();
         if (DEVICES.equals(path)) return "GET".equals(method) || "POST".equals(method);
         if ("GET".equals(method)) {
             if (SESSION.equals(path) || "/api/telemetry".equals(path) || ALARMS.equals(path) || CONTROL.equals(path)) return true;
@@ -136,7 +143,7 @@ final class StationPolicy {
             if (path.startsWith(CAPTURE)) return CAPTURE_ID.matcher(path.substring(CAPTURE.length())).matches();
             if (path.startsWith(CAPTURES)) return CAPTURE_LIST.matcher(path).matches();
             if (CALCULATED.equals(path) || ASSETS.equals(path)) return true;
-            if (path.startsWith(DEVICE_CARE)) return DEVICE_ID.matcher(path.substring(DEVICE_CARE.length())).matches();
+            if (METER_BOOK.equals(path) || FLEET.equals(path) || PROJECTS.equals(path)) return true;
             if (path.startsWith(CALCULATED_DETAIL))
                 return CALCULATED_ID.matcher(path.substring(CALCULATED_DETAIL.length())).matches();
             if (EDGE_COLLECTION.equals(path) || observationRoute(path)) return true;

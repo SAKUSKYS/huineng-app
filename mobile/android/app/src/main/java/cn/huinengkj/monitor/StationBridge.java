@@ -222,6 +222,91 @@ public final class StationBridge {
     }
 
     // A new identity invalidates older requests even when returning to the same host and port.
+    // Accept field updates only against the last server-issued directory revision.
+    // Consume it before dispatch, including when the write receipt is lost.
+    private static final class FieldAccess {
+        final Set<String> meters = new HashSet<>();
+        final Map<String, Long> reads = new HashMap<>();
+        final Map<String, Long> versions = new HashMap<>();
+        final Map<String, Set<Long>> tasks = new HashMap<>();
+
+        void clear() { meters.clear(); reads.clear(); versions.clear(); tasks.clear(); }
+        void begin(String path, long id) {
+            reads.put(path, id);
+            versions.remove(path);
+            tasks.remove(path);
+            if (METER_BOOK.equals(path)) meters.clear();
+        }
+        void accept(String path, long id, JSONObject data) throws JSONException {
+            if (!reads.remove(path, id)) return;
+            if (METER_BOOK.equals(path)) {
+                if (!"@current-station".equals(data.opt("siteId"))) return;
+                JSONArray list = data.getJSONArray("meters");
+                for (int i=0; i<list.length(); i++) meters.add(list.getJSONObject(i).getString("id"));
+            } else {
+                if (!path.equals(DEVICE_CARE + data.optString("device")) || !Boolean.TRUE.equals(data.opt("canManage"))) return;
+                JSONArray list = data.getJSONArray("items");
+                Set<Long> open = new HashSet<>();
+                for (int i=0; i<list.length(); i++) {
+                    JSONObject task = list.getJSONObject(i);
+                    if (Boolean.FALSE.equals(task.opt("closed")) && ("service".equals(task.opt("kind"))
+                            || "test".equals(task.opt("kind")))) open.add(task.getLong("id"));
+                }
+                tasks.put(path, open);
+            }
+            versions.put(path, natural(data,"revision",Integer.MAX_VALUE));
+        }
+        private static long natural(JSONObject data, String key, long max) throws JSONException {
+            Object raw = data.get(key);
+            if (!(raw instanceof Integer || raw instanceof Long)) throw new IllegalArgumentException();
+            long n = ((Number)raw).longValue();
+            if (n < 0 || n > max) throw new IllegalArgumentException();
+            return n;
+        }
+        private static void measurement(JSONObject body, String key) throws JSONException {
+            Object n = body.get(key);
+            if (!(n instanceof Number) || !(Math.abs(((Number)n).doubleValue()) <= 1e12)) throw new IllegalArgumentException();
+        }
+        boolean consume(String path, JSONObject body) throws JSONException {
+            boolean meter = METER_ENTRY.equals(path);
+            String source = meter ? METER_BOOK : path;
+            long version = natural(body,"revision",Integer.MAX_VALUE);
+            if (!Long.valueOf(version).equals(versions.get(source))) return false;
+            if (meter) {
+                boolean change = body.has("replacement");
+                if (!meters.contains(body.opt("meterId")) || !"@current-station".equals(body.opt("siteId"))
+                        || body.length()!=(change?8:7) || !(body.opt("confirmed") instanceof Boolean)
+                        || positiveInteger(body,"at",8640000000000000L)%60000!=0) throw new IllegalArgumentException();
+                natural(body,"bottom",9999999999999L);
+                textField(body,"note",200,change);
+                if (change) {
+                    JSONObject replacement = body.getJSONObject("replacement");
+                    if (replacement.length()!=3) throw new IllegalArgumentException();
+                    natural(replacement,"closing",9999999999999L);
+                    positiveInteger(replacement,"multiplier",10000000);
+                    textField(replacement,"serial",32,true);
+                }
+            } else {
+                Set<Long> open = tasks.get(source);
+                if (open==null || !open.contains(positiveInteger(body,"parent",1999))) return false;
+                textField(body,"note",600,true);
+                if ("reading".equals(body.opt("kind")) && body.length()==5) {
+                    natural(body,"current",1000000000000L);
+                } else if ("complete".equals(body.opt("kind")) && (body.length()==5 || body.length()==9)) {
+                    if (!"pass".equals(body.opt("result")) && !"fail".equals(body.opt("result"))) throw new IllegalArgumentException();
+                    if (body.length()==9) {
+                        measurement(body,"before");
+                        measurement(body,"after");
+                        textField(body,"measure",40,true);
+                        textField(body,"unit",16,true);
+                    }
+                } else throw new IllegalArgumentException();
+            }
+            versions.remove(source);
+            return true;
+        }
+    }
+
     private static final class Session {
         final String origin;
         final String cookie;
@@ -248,7 +333,8 @@ public final class StationBridge {
         final Set<String> alarmIds = new HashSet<>();
         final Set<String> pointAlarmIds = new HashSet<>();
         final Set<String> archivedAlarmIds = new HashSet<>();
-        boolean viewDirectory;
+        boolean viewDirectory, recordMeter;
+        final FieldAccess fields = new FieldAccess();
         final Set<String> calculatedIds = new HashSet<>();
         long calculatedRequest = -1;
         long directoryRequest = -1;
@@ -444,6 +530,8 @@ public final class StationBridge {
 
     private boolean mayAct(Session s, String path, JSONObject body) {
         if (!s.verified || s.favoritesKey == null || s.changing || s.pendingId >= 0) return false;
+        if (METER_ENTRY.equals(path)) return s.localAccount && s.recordMeter && s.viewAnalysis && body != null;
+        if (path.startsWith(DEVICE_CARE)) return s.viewCollection && s.viewDirectory && body != null;
         if (DEVICES.equals(path)) {
             if (!s.localAccount || body == null || body.length() != 1 || s.otherSessions.isEmpty()) return false;
             return Boolean.TRUE.equals(body.opt("others")) || s.otherSessions.contains(body.opt("id"));
@@ -553,7 +641,8 @@ public final class StationBridge {
             }
             JSONObject body = req.optJSONObject("body");
             boolean devicePost = DEVICES.equals(path) && "POST".equals(method);
-            boolean operation = devicePost || alarmWrite(path) || orderPost || planPost || (switchRoute(path) && "POST".equals(method));
+            boolean fieldUpdate = METER_ENTRY.equals(path) || (path.startsWith(DEVICE_CARE) && "POST".equals(method));
+            boolean operation = fieldUpdate || devicePost || alarmWrite(path) || orderPost || planPost || (switchRoute(path) && "POST".equals(method));
             if (operation && !mayAct(previous, path, body)) {
                 reply(id, 403, error("请核对操作权限和最新记录，或等待当前请求完成。"));
                 return;
@@ -581,7 +670,14 @@ public final class StationBridge {
                 }
                 if (alarm == null) previous.directoryRequest = id;
             }
-            if (SPARES.equals(path) || TARIFFS.equals(path) || path.startsWith(BILL_YEAR)) {
+            if (FLEET.equals(path) || PROJECTS.equals(path)) {
+                if (!req.isNull("body")) throw new IllegalArgumentException();
+                if (!signedIn || !previous.viewAnalysis || !previous.viewCollection || previous.visiblePoints==null) {
+                    reply(id,403,error("请核对本站分析权限。"));
+                    return;
+                }
+            }
+            if (METER_BOOK.equals(path) || SPARES.equals(path) || TARIFFS.equals(path) || path.startsWith(BILL_YEAR)) {
                 if (!req.isNull("body")) throw new IllegalArgumentException();
                 boolean permitted = SPARES.equals(path) ? previous.viewDirectory : previous.viewAnalysis;
                 if (path.startsWith(BILL_YEAR)) {
@@ -598,7 +694,7 @@ public final class StationBridge {
                 return;
             }
             if (path.startsWith(DEVICE_CARE)) {
-                if (!req.isNull("body")) throw new IllegalArgumentException();
+                if (!fieldUpdate && !req.isNull("body")) throw new IllegalArgumentException();
                 String prefix = path.substring(DEVICE_CARE.length()) + ".";
                 if (!signedIn || !previous.viewDirectory || previous.visiblePoints == null ||
                         previous.visiblePoints.stream().noneMatch(point -> point.startsWith(prefix))) {
@@ -616,8 +712,17 @@ public final class StationBridge {
                 }
                 if (list) previous.calculatedRequest = id;
             }
+            if (!fieldUpdate && (METER_BOOK.equals(path) || path.startsWith(DEVICE_CARE)))
+                previous.fields.begin(path,id);
             byte[] payload;
-            if (DEVICES.equals(path)) {
+            if (fieldUpdate) {
+                if (!previous.fields.consume(path,body)) {
+                    reply(id,409,error("请刷新后核对台账和版本。"));
+                    return;
+                }
+                if (path.startsWith(DEVICE_CARE)) previous.fields.begin(path,id);
+                payload = body.toString().getBytes(StandardCharsets.UTF_8);
+            } else if (DEVICES.equals(path)) {
                 if (!devicePost && !req.isNull("body")) throw new IllegalArgumentException();
                 previous.otherSessions.clear();
                 payload = devicePost ? body.toString().getBytes(StandardCharsets.UTF_8) : null;
@@ -1038,6 +1143,7 @@ public final class StationBridge {
                         return;
                     } else if (rejectedFeed) {
                         next.visiblePoints = null;
+                        next.fields.clear();
                         next.calculatedIds.clear();
                         next.calculatedRequest = -1;
                         next.modelClips.clear();
@@ -1048,6 +1154,8 @@ public final class StationBridge {
                         next.loginId = id;
                         next.otherSessions.clear();
                         next.favoritesKey = favoritesKey(next.origin, data);
+                        next.fields.clear();
+                        next.recordMeter = false;
                         next.manageAlarms = next.manageOrders = next.manageInspections = false;
                         next.calculatedIds.clear();
                         next.calculatedRequest = -1;
@@ -1081,6 +1189,7 @@ public final class StationBridge {
                                         || "devices.view".equals(permission)) next.viewEnergy = here;
                                 if ("alarms.view".equals(permission)) next.viewAlarms = true;
                                 if (user.optBoolean("sso")) continue;
+                                if ("analysis.readings".equals(permission)) next.recordMeter = here;
                                 if ("workorders.manage".equals(permission)) next.manageOrders = true;
                                 if ("inspections.manage".equals(permission)) next.manageInspections = true;
                                 if ("alarms.manage".equals(permission)) next.manageAlarms = true;
@@ -1094,6 +1203,8 @@ public final class StationBridge {
                             else watch.session(next.favoritesKey, user, next.viewAlarms, next.viewOrders,
                                     next.viewInspections, next.expires);
                         }
+                    } else if (status == 200 && (METER_BOOK.equals(path) || path.startsWith(DEVICE_CARE))) {
+                        next.fields.accept(path,id,data);
                     } else if (CALCULATED.equals(path) && id == next.calculatedRequest) {
                         // Formula results never enter the physical point or control allow lists.
                         next.calculatedIds.clear();

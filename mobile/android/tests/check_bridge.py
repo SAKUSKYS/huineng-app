@@ -84,6 +84,11 @@ def check(live):
                 recipient = {"username": "shift-" + secrets.token_hex(5), "password": secrets.token_urlsafe(28)}
                 server.accounts.save_account(dict(recipient, name="临时接班", groupId="operator"),
                                              create=True, actor=account)
+                from metering import REGISTER
+                server.metering.append(REGISTER, dict(siteId="@current-station", revision=0, medium="electricity",
+                    name="总表", serial="T001", multiplier=1000, dailyLimit=10000000), account, False)
+                server.device_care.save("in1", dict(revision=0, kind="service", title="维保",
+                    basis="hours", due="2026-12-31", current=30, limit=100), account["username"])
                 server.accounts.logout(token, account)
                 # The temporary station owns this alarm. No external gateway or installed project is involved.
                 with server.store.write() as db:

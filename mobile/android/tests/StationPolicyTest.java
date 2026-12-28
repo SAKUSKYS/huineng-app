@@ -131,10 +131,23 @@ public final class StationPolicyTest {
         expect(false, "PUT", StationPolicy.ASSETS);
         for (String key : new String[]{"in1", "hv-1", "A_021", "z".repeat(64)}) {
             expect(true, "GET", StationPolicy.DEVICE_CARE + key);
-            expect(false, "POST", StationPolicy.DEVICE_CARE + key);
+            expect(true, "POST", StationPolicy.DEVICE_CARE + key);
+            expect(false, "PUT", StationPolicy.DEVICE_CARE + key);
         }
         for (String key : new String[]{"", "in1&file=1", "in1&device=out2", "in1.p", "%2Fin1", "a".repeat(65)})
+        {
             expect(false, "GET", StationPolicy.DEVICE_CARE + key);
+            expect(false, "POST", StationPolicy.DEVICE_CARE + key);
+        }
+        for (String path : new String[]{StationPolicy.FLEET, StationPolicy.PROJECTS, StationPolicy.METER_BOOK}) {
+            expect(true,"GET",path);
+            expect(false,"GET",path+"?siteId=other");
+            expect(false,"POST",path);
+        }
+        expect(true,"POST",StationPolicy.METER_ENTRY);
+        expect(false,"GET",StationPolicy.METER_ENTRY);
+        expect(false,"POST",StationPolicy.METER_BOOK+"/meters");
+        expect(false,"POST",StationPolicy.METER_BOOK+"/bills");
         for (String path : new String[]{StationPolicy.ASSETS, StationPolicy.CALCULATED, StationPolicy.CALCULATED_DETAIL + calculated}) {
             expect(true, "GET", path);
             expect(false, "POST", path);

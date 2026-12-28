@@ -346,6 +346,8 @@ public final class StationHistoryTest {
                 send(port, 591, StationPolicy.FEEDERS+"7"); expect(591, 403);
                 send(port, 550, StationPolicy.DEVICE_CARE + "in1");
                 expect(550, "viewer".equals(name) || "sso".equals(name) ? 200 : 403);
+                send(port,627,StationPolicy.DEVICE_CARE+"in1",new JSONObject()); expect(627,403);
+                send(port,628,StationPolicy.METER_ENTRY,new JSONObject()); expect(628,403);
                 send(port, 551, StationPolicy.DEVICE_CARE + "out1"); expect(551, 403);
                 send(port, 552, StationPolicy.DEVICE_CARE + "in1&file=1"); expect(552, 0);
                 if ("sso".equals(name)) { send(port, 268, StationPolicy.DEVICES); expect(268, 403); }
@@ -695,6 +697,42 @@ public final class StationHistoryTest {
         System.out.println("Session listing, remote sign-out, background polling and event listener 401 passed.");
     }
 
+    private void fieldBookChecks(int port) throws Exception {
+        send(port,610,StationPolicy.FLEET); expect(610,200);
+        send(port,611,StationPolicy.PROJECTS); expect(611,200);
+        JSONObject entry = new JSONObject().put("siteId","@current-station").put("revision",1)
+                .put("at",System.currentTimeMillis()/60000*60000-600000).put("meterId","E-1")
+                .put("bottom",72000).put("note","").put("confirmed",false);
+        send(port,612,StationPolicy.METER_ENTRY,entry); expect(612,409);
+        send(port,613,StationPolicy.METER_BOOK); expect(613,200);
+        send(port,614,StationPolicy.METER_ENTRY,entry.put("extra",true)); expect(614,0);
+        entry.remove("extra");
+        send(port,615,StationPolicy.METER_ENTRY,entry); expect(615,201);
+        send(port,616,StationPolicy.METER_ENTRY,entry); expect(616,409);
+        send(port,617,StationPolicy.METER_BOOK);
+        check(expect(617,200).getJSONArray("readings").length()==1,"missing reading");
+        entry.put("at",entry.getLong("at")+60000).put("bottom",0).put("revision",2)
+                .put("replacement",new JSONObject().put("closing",72001).put("multiplier",1000).put("serial","T002"))
+                .put("confirmed",true).put("note","更换计量表");
+        send(port,618,StationPolicy.METER_ENTRY,entry); expect(618,201);
+        send(port,619,StationPolicy.METER_BOOK);
+        check(expect(619,200).getJSONArray("readings").length()==2,"replacement");
+        String path = StationPolicy.DEVICE_CARE+"in1";
+        JSONObject care = new JSONObject().put("parent",1).put("revision",1).put("note","设备累计运行")
+                .put("kind","reading").put("current",40);
+        send(port,620,path,care); expect(620,409);
+        send(port,621,path); expect(621,200);
+        send(port,622,path,care.put("current",-1)); expect(622,0);
+        send(port,623,path,care.put("current",40)); expect(623,200);
+        send(port,624,path,care); expect(624,409);
+        JSONObject complete = new JSONObject().put("parent",1).put("revision",2).put("note","核对完成")
+                .put("kind","complete").put("result","pass").put("before",1).put("after",2)
+                .put("measure","读数").put("unit","A");
+        send(port,625,path,complete);
+        check(expect(625,200).getJSONArray("items").getJSONObject(0).getBoolean("closed"),"open task");
+        send(port,626,path,complete.put("revision",3)); expect(626,409);
+    }
+
     private void sessionChecks() throws Exception {
         // The runner passes one ephemeral fixture via stdin. Never accept account data in argv.
         String input = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)).readLine();
@@ -709,6 +747,7 @@ public final class StationHistoryTest {
         check("authenticated".equals(expect(53, 200).getString("mode")), "login failed");
         send(port, 54, "/api/telemetry");
         check(expect(54, 200).getJSONArray("points").length() > 0, "empty authenticated feed");
+        fieldBookChecks(port);
         send(port, 586, StationPolicy.TARIFFS);
         check(expect(586, 200).isNull("value"), "fresh account tariff");
         send(port, 587, StationPolicy.BILL_YEAR+"in1.p&year=2026");
