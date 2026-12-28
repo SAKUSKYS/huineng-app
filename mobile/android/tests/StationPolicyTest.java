@@ -39,6 +39,14 @@ public final class StationPolicyTest {
         expect(false, "GET", "/patrol/aisle.mp4");
         expect(false, "POST", "/internal/watch-feed");
         expect(true, "GET", StationPolicy.EDGE_COLLECTION);
+        for (String uri : new String[]{StationPolicy.SPARES, StationPolicy.TARIFFS,
+                StationPolicy.BILL_YEAR+"in1.p&year=2000", StationPolicy.BILL_YEAR+"out12.p&year=2099"}) {
+            expect(true,"GET",uri);
+            for (String method : new String[]{"POST","PUT","DELETE","PATCH"}) expect(false,method,uri);
+            for (String extra : new String[]{"?", "&siteId=x", "&year=2026", "#", "/other"}) expect(false,"GET",uri+extra);
+        }
+        for (String q : new String[]{"in1.p", "out1.p&year=2100", "in1.p&year=99", "in1.ia&year=2026",
+                "pv1.p&year=2026", "in1.p&point=out2.p&year=2026"}) expect(false,"GET",StationPolicy.BILL_YEAR+q);
         for (String method : new String[]{"POST", "PATCH", "DELETE", "PUT", "HEAD"})
             expect(false, method, StationPolicy.EDGE_COLLECTION);
         for (String suffix : new String[]{"?", "?action=status", "/pause", "?gatewayId=other", "#x", "/"})

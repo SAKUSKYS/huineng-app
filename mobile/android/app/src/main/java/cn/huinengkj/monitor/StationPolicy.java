@@ -80,6 +80,11 @@ final class StationPolicy {
     }
 
     static final String ENERGY = "/api/energy-history?hours=";
+    static final String SPARES = "/api/spare-parts";
+    static final String TARIFFS = "/api/analysis/tariffs";
+    static final String BILL_YEAR = "/api/analysis/electricity-year?point=";
+    private static final Pattern BILL_QUERY = Pattern.compile(
+            Pattern.quote(BILL_YEAR) + "(?:in1|out[0-9]{1,59})[.]p&year=20[0-9]{2}");
 
     static final String FIRE = "/api/fire-monitoring";
     static final String CAMERAS = "/api/equipment-monitoring";
@@ -114,6 +119,7 @@ final class StationPolicy {
         if ("GET".equals(method)) {
             if (SESSION.equals(path) || "/api/telemetry".equals(path) || ALARMS.equals(path) || CONTROL.equals(path)) return true;
             if (path == null) return false;
+            if (SPARES.equals(path) || TARIFFS.equals(path) || BILL_QUERY.matcher(path).matches()) return true;
             if (HANDOVERS.equals(path) || PHOTO_ROUTE.matcher(path).matches()) return true;
             if (ORDERS.equals(path) || PLANS.equals(path) || RECORDS.equals(path)
                     || (ENERGY + "24").equals(path) || (ENERGY + "168").equals(path)) return true;

@@ -572,6 +572,18 @@ public final class StationBridge {
                 }
                 if (alarm == null) previous.directoryRequest = id;
             }
+            if (SPARES.equals(path) || TARIFFS.equals(path) || path.startsWith(BILL_YEAR)) {
+                if (!req.isNull("body")) throw new IllegalArgumentException();
+                boolean permitted = SPARES.equals(path) ? previous.viewDirectory : previous.viewAnalysis;
+                if (path.startsWith(BILL_YEAR)) {
+                    String point = path.substring(BILL_YEAR.length(), path.indexOf('&'));
+                    permitted &= previous.visiblePoints != null && previous.visiblePoints.contains(point);
+                }
+                if (!signedIn || previous.csrf == null || !permitted) {
+                    reply(id, 403, error("请核对本站账号权限及可见测点。"));
+                    return;
+                }
+            }
             if (ASSETS.equals(path) && !(signedIn && previous.viewDirectory)) {
                 reply(id, 403, error("无权查看本站设备档案。"));
                 return;

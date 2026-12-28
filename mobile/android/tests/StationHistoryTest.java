@@ -278,6 +278,8 @@ public final class StationHistoryTest {
             send(port, 271, stats); expect(271, 403);
             send(port, 230, orders); expect(230, 403);
             send(port, 231, StationPolicy.SESSION); expect(231, 200);
+            send(port, 581, StationPolicy.TARIFFS); expect(581, 403);
+            send(port, 582, StationPolicy.SPARES); expect(582, 403);
             send(port, 522, capture); expect(522, 403);
             send(port, 542, calculated); expect(542, 403);
             send(port, 543, StationPolicy.CALCULATED); expect(543, 200);
@@ -335,6 +337,11 @@ public final class StationHistoryTest {
                 send(port, 548, calculated); expect(548, "sso".equals(name) ? 200 : 403);
                 send(port, 549, StationPolicy.ASSETS);
                 expect(549, "viewer".equals(name) || "sso".equals(name) ? 200 : 403);
+                send(port, 583, StationPolicy.SPARES);
+                expect(583, "viewer".equals(name) || "sso".equals(name) ? 200 : 403);
+                send(port, 584, StationPolicy.TARIFFS);
+                expect(584, "no-alarms".equals(name) || "sso".equals(name) ? 200 : 403);
+                send(port, 585, StationPolicy.BILL_YEAR+"in1.p&year=2026"); expect(585, 403);
                 send(port, 550, StationPolicy.DEVICE_CARE + "in1");
                 expect(550, "viewer".equals(name) || "sso".equals(name) ? 200 : 403);
                 send(port, 551, StationPolicy.DEVICE_CARE + "out1"); expect(551, 403);
@@ -697,6 +704,13 @@ public final class StationHistoryTest {
         check("authenticated".equals(expect(53, 200).getString("mode")), "login failed");
         send(port, 54, "/api/telemetry");
         check(expect(54, 200).getJSONArray("points").length() > 0, "empty authenticated feed");
+        send(port, 586, StationPolicy.TARIFFS);
+        check(expect(586, 200).isNull("value"), "fresh account tariff");
+        send(port, 587, StationPolicy.BILL_YEAR+"in1.p&year=2026");
+        check(expect(587, 200).getJSONArray("value").length()==0, "empty electricity year");
+        send(port, 588, StationPolicy.SPARES);
+        check(expect(588, 200).has("parts"), "missing stock directory");
+        send(port, 589, StationPolicy.BILL_YEAR+"out999.p&year=2026"); expect(589, 403);
         check(bridge.setFavorites(FAVORITE) && FAVORITE.equals(bridge.favorites()), "authenticated favorites");
         check(saved.size() == 1 && saved.containsValue(FAVORITE), "unexpected stored fields");
         deviceChecks(port, fixture.getJSONObject("credentials"));
