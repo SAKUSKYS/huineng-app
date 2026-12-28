@@ -81,6 +81,10 @@ final class StationPolicy {
 
     static final String ENERGY = "/api/energy-history?hours=";
     static final String SPARES = "/api/spare-parts";
+    static final String FEEDERS = "/api/feeder-review?days=";
+    static final String CIRCUIT = "/api/circuit-diagnostics?device=";
+    private static final Pattern CIRCUIT_QUERY = Pattern.compile(
+            Pattern.quote(CIRCUIT) + "(?:hv-(?:in|pt|t1|spare)|in1|out[1-4])&days=[17]");
     static final String TARIFFS = "/api/analysis/tariffs";
     static final String BILL_YEAR = "/api/analysis/electricity-year?point=";
     private static final Pattern BILL_QUERY = Pattern.compile(
@@ -120,6 +124,7 @@ final class StationPolicy {
             if (SESSION.equals(path) || "/api/telemetry".equals(path) || ALARMS.equals(path) || CONTROL.equals(path)) return true;
             if (path == null) return false;
             if (SPARES.equals(path) || TARIFFS.equals(path) || BILL_QUERY.matcher(path).matches()) return true;
+            if ((FEEDERS + "1").equals(path) || (FEEDERS + "7").equals(path) || CIRCUIT_QUERY.matcher(path).matches()) return true;
             if (HANDOVERS.equals(path) || PHOTO_ROUTE.matcher(path).matches()) return true;
             if (ORDERS.equals(path) || PLANS.equals(path) || RECORDS.equals(path)
                     || (ENERGY + "24").equals(path) || (ENERGY + "168").equals(path)) return true;

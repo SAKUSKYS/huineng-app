@@ -279,6 +279,7 @@ public final class StationHistoryTest {
             send(port, 230, orders); expect(230, 403);
             send(port, 231, StationPolicy.SESSION); expect(231, 200);
             send(port, 581, StationPolicy.TARIFFS); expect(581, 403);
+            send(port, 590, StationPolicy.FEEDERS+"1"); expect(590, 403);
             send(port, 582, StationPolicy.SPARES); expect(582, 403);
             send(port, 522, capture); expect(522, 403);
             send(port, 542, calculated); expect(542, 403);
@@ -342,6 +343,7 @@ public final class StationHistoryTest {
                 send(port, 584, StationPolicy.TARIFFS);
                 expect(584, "no-alarms".equals(name) || "sso".equals(name) ? 200 : 403);
                 send(port, 585, StationPolicy.BILL_YEAR+"in1.p&year=2026"); expect(585, 403);
+                send(port, 591, StationPolicy.FEEDERS+"7"); expect(591, 403);
                 send(port, 550, StationPolicy.DEVICE_CARE + "in1");
                 expect(550, "viewer".equals(name) || "sso".equals(name) ? 200 : 403);
                 send(port, 551, StationPolicy.DEVICE_CARE + "out1"); expect(551, 403);
@@ -374,6 +376,9 @@ public final class StationHistoryTest {
             }
             role.set("analyst");
             openStation(port);
+            send(port, 592, StationPolicy.FEEDERS+"1"); expect(592, 200);
+            send(port, 593, StationPolicy.CIRCUIT+"in1&days=7"); expect(593, 200);
+            send(port, 594, StationPolicy.CIRCUIT+"out4&days=7"); expect(594, 403);
             send(port, 528, StationPolicy.ALARMS); expect(528, 200);
             send(port, 529, capture); expect(529, 200);
             send(port, 534, StationPolicy.CAPTURE + "simulation-3"); expect(534, 403);
@@ -953,6 +958,10 @@ public final class StationHistoryTest {
                 check(gateway.equals(edge.getString("gatewayId")) && edge.has("backfill") && edge.has("outbox"),
                         "queue and telemetry must refer to the same station channel");
                 System.out.println("Station minute coverage, hourly statistics and read-only queue passed.");
+                test.send(18741, 595, StationPolicy.FEEDERS+"1");
+                check(test.expect(595, 200).getJSONArray("devices").length()>0, "feeder evidence");
+                test.send(18741, 596, StationPolicy.CIRCUIT+"in1&days=7");
+                check("in1".equals(test.expect(596, 200).getString("device")), "selected circuit");
                 test.send(18741, 505, StationPolicy.FIRE);
                 JSONObject sensor = test.expect(505, 200).getJSONArray("sensors").getJSONObject(0);
                 test.send(18741, 506, StationPolicy.FIRE + "?point=" + sensor.getString("id") + "&minutes=30");

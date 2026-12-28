@@ -562,6 +562,15 @@ public final class StationBridge {
                 reply(id, 403, error("请刷新告警列表。"));
                 return;
             }
+            if (path.startsWith(FEEDERS) || path.startsWith(CIRCUIT)) {
+                if (!req.isNull("body")) throw new IllegalArgumentException();
+                String prefix = path.startsWith(CIRCUIT) ? path.substring(CIRCUIT.length(), path.indexOf('&')) + "." : "";
+                if (!signedIn || !previous.viewAlarms || !previous.viewAnalysis || previous.visiblePoints == null
+                        || previous.visiblePoints.stream().noneMatch(point -> point.startsWith(prefix))) {
+                    reply(id, 403, error("请核对告警、分析权限及本站回路。"));
+                    return;
+                }
+            }
             if (path.startsWith(CAPTURE) || path.startsWith(CAPTURES)) {
                 if (!req.isNull("body")) throw new IllegalArgumentException();
                 String alarm = path.startsWith(CAPTURE) ? path.substring(CAPTURE.length()) : null;
