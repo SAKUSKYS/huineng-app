@@ -1,6 +1,6 @@
 # 汇能智能 Android 客户端
 
-0.26.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
+0.27.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
 
 ## 首次使用
 
@@ -153,6 +153,20 @@
 - 有相电流或相、线电压的设备可以查看三相参数。最大偏差率为相对三相均值的最大绝对偏差比例，与网关提供的不平衡度分列。
 - 告警统计以本次接口已读记录为范围。点状态、级别和设备可直接筛选，再点同一项取消。缓存记录在断线时会标明。
 
+### 需量、电费与供电复盘
+
+连接站点后进入「分析」。手机点开明细后可逐级返回，平板宽屏能同时核对汇总和明细。入口按账号权限、站点提供的测点显示。
+
+- **需量分析**。选择功率测点，按 15 分钟查看完整时段的峰值和排名。填入目标需量可查超限起止、持续时间和最大超出功率。缺测单独列出。
+- **分时电费**。按近 24 小时或近 7 天的功率记录核算购售电，核对功率方向及售电价，比较相同时段两套购电方案。免登录站点标明默认分时价。登录后读取本人电价，读取失败时可重试。
+- **移峰策略**。在「分时电费」内选择可移比例、单位成本、作业时段和功率限制。按日查看移出和移入明细，拖动图表核对各时段的功率。测算只计入满足条件的完整时段，结果供比较，不下发控制指令。
+- **电费账本**。登录后选择进出线和年度，核对网页版已保存的本人月度底稿、账单差额和相邻月份变化。缺少底稿的月份不计为零。当月费用调整仍在网页端完成。
+- **供电复盘**。同时具备告警和分析权限时可查看回路事件、供电中断与采集缺口。点回路查看诊断，再点测点查看读数。数据缺失不能据此判定停电。
+
+### 备品备件
+
+登录后在「设备 → 备品备件」筛选低库存、零库存或按库位搜索。点备件查看结存、最低库存、缺口和出入库流水，按工单筛选领用及退回记录。需要设备查看权限。本页只读，领退料沿用工单流程。
+
 ## 在 Windows 打开安卓窗口
 
 安装 Android SDK 的 Emulator 和 Platform-Tools，并准备好名为 Huineng_15 的安卓虚拟设备。先构建一次调试包，再从项目根目录双击「打开安卓客户端.bat」。脚本只对指定的模拟器执行覆盖安装，保留原有站点和常用测点。已启动的虚拟设备会被复用。
@@ -207,13 +221,17 @@
 | 采集质量 | `GET /api/history-quality`，可按 `date=YYYY-MM-DD` 查询 |
 | 测点统计 | `GET /api/history-statistics?point=in1.p&days=1&date=2026-12-01&hour=9`，仅单日可选小时 |
 | 单测点趋势 | `GET /api/history?point=in1.p&hours=1`，支持 1、6、24 小时 |
+| 本人电价、已保存的月度底稿 | `GET /api/analysis/tariffs`、`GET /api/analysis/electricity-year?point=in1.p&year=2026` |
+| 需量和移峰明细 | `GET /api/history?point=in1.p&hours=168&resolution=5m` |
+| 供电复盘、回路诊断 | `GET /api/feeder-review?days=1`、`GET /api/circuit-diagnostics?device=in1&days=7` |
+| 库存与出入库流水 | `GET /api/spare-parts` |
 | 虚拟测点目录和短趋势 | `GET /api/calculated-points`，历史查询带目录中已授权的 `?id=calc-…` |
 
 原生层只访问选定站点和白名单接口。设备列表按本次可见测点分组，曲线沿用项目历史数据，缺测段保留空白。调试样例中部分测点附有同一采样时刻向前的历史片段，未附历史的测点不能在样例中查曲线。
 
 ## 构建与站点码
 
-独立仓库 [huineng-app](https://github.com/SAKUSKYS/huineng-app) 维护手机和平板的同一份源码。以下命令均在仓库根目录执行。先运行 `npm ci`，再用 `npm run prepare:3d` 准备指定版本的三维源码。优先读取同级的两个 Git 仓库，缺少版本时从公开的 GitHub 仓库获取，缓存到 `.qa/twin-sources`。完整联调目录已有 `src/twin`，直接运行原平台的 `npm ci` 即可。
+独立仓库 [huineng-app](https://github.com/SAKUSKYS/huineng-app) 维护手机和平板的同一份源码。以下命令均在仓库根目录执行。先运行 `npm ci`，再用 `npm run prepare:3d` 准备指定版本的三维源码。打包时 `mobile/build-energy.mjs` 另行准备电价、需量和月账算法，缓存在 `.qa/energy-sources`。优先读取同级的两个 Git 仓库，缺少版本时从公开的 GitHub 仓库获取，缓存到 `.qa/twin-sources`。完整联调目录已有 `src/twin`，直接运行原平台的 `npm ci` 即可。
 
 Windows PowerShell 5.1 或 PowerShell 7，JDK 17 或更高。脚本可使用 Android SDK 35，也可在没有完整 SDK 时下载校验过的独立编译工具。首次联网获取依赖后可重复离线构建。调试密钥、密码保护文件和工具留在本机 `.qa/android-tools` 中，不随源码发布。清空这个目录会失去原调试签名。
 
@@ -231,6 +249,12 @@ node mobile/test-workorders.mjs
 node mobile/test-inspections.mjs
 node mobile/test-duty.mjs
 node mobile/test-calculated.mjs
+node mobile/build-energy.mjs
+node mobile/test-demand-desk.mjs
+node mobile/test-tariff-desk.mjs
+node mobile/test-bill-book.mjs
+node mobile/test-feeder-review.mjs
+node mobile/test-stock-book.mjs
 node mobile/test-daily-report.mjs
 node mobile/test-watch.mjs
 node mobile/test-shift-energy.mjs
