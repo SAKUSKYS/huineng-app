@@ -3,14 +3,14 @@
   padding:4px; gap:6px; min-height:44px; flex:1 0 96px; justify-content:center;
   font-size:14px; border-radius:8px; color:#a6d7ff; white-space:nowrap;
 }
-#analysis #reportsNav svg,#stockBookOpen svg { width:18px; height:18px }
+#analysis #reportsNav svg,:is(#stockBookOpen,#careDeskOpen) svg { width:18px; height:18px }
 #reportsNav :is(#billBookOpen,#tariffDeskOpen) svg { color:var(--ok) }
 .device-search-row { min-width:0; display:flex; gap:10px; align-items:center; margin-bottom:8px }
 .device-search-row .lookup { min-width:0; margin:0; flex:1 }
 .wide:not(.docked) .device-search-row { margin:0 }
 .device-search-row:has(.lookup[hidden]) { display:none }
-#stockBookOpen { display:flex; flex:none; align-items:center; justify-content:center; gap:6px; color:var(--accent); font-size:14px; padding:0 10px; background:var(--surface); border-radius:10px }
-#stockBookOpen:active { background:var(--field) }
+:is(#stockBookOpen,#careDeskOpen) { display:flex; flex:none; align-items:center; justify-content:center; gap:6px; color:var(--accent); font-size:14px; padding:0 10px; background:var(--surface); border-radius:10px }
+:is(#stockBookOpen,#careDeskOpen):active { background:var(--field) }
 #workbench {
   position:fixed; inset:0; margin:auto; border:0; padding:0; max-height:none; max-width:none;
   height:100vh; height:100dvh; width:100%; background:var(--bg); color:var(--ink); overflow:hidden;
@@ -32,9 +32,18 @@
   #analysis #reportsNav button { flex-basis:84px; gap:4px; font-size:13px }
   #analysis #reportsNav svg { width:16px; height:16px }
   #workbenchBody { padding-inline:10px }
-  #stockBookOpen { padding-inline:5px }
+  :is(#stockBookOpen,#careDeskOpen) { padding-inline:5px }
 }
 @media (prefers-reduced-motion:no-preference) {
   #workbench[open] #workbenchBody { animation:wb-enter .2s ease-out }
   @keyframes wb-enter { from { opacity:.6; transform:translateY(9px) } }
+}
+
+@media(max-width:600px) {
+  .device-search-row:has(#careDeskOpen:not([hidden])) { flex-wrap:wrap; gap:6px }
+  .device-search-row:has(#careDeskOpen:not([hidden])) .lookup { flex-basis:100% }
+  .device-search-row:has(#careDeskOpen:not([hidden])) button { flex:1; min-height:44px }
+}
+@media(min-width:1000px) {
+  #analysis #reportsNav button { min-width:110px }
 }

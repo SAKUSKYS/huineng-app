@@ -242,6 +242,7 @@ $('scan').onclick = $('scanImage').onclick = e => {
   catch (error) { showText('error',error.message) }
 }
 window.onHuinengScan = (text, error, manual = false) => {
+  if (window.workbench.scanned(text,error,manual)) return
   if (window.fieldKit?.scanned(text,error,manual)) return
   if (busy || $('entry').hidden || $('connection').hidden || $('activation').hidden) return
   if (manual) return $('origin').focus()
