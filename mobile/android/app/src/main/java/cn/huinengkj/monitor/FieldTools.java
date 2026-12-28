@@ -75,10 +75,26 @@ final class FieldTools {
     void pause() { nfc.pause(); }
 
     @JavascriptInterface public void printReport() {
+        print("汇能运行日报", "window.dailyReport?.printFailed()");
+    }
+
+    @JavascriptInterface public void printAnalysis(String kind) {
+        String title;
+        switch (kind == null ? "" : kind) {
+            case "month": title = "汇能月度电费账单"; break;
+            case "year": title = "汇能年度电费账单"; break;
+            case "exchange": title = "汇能分时购售电分析"; break;
+            case "shift": title = "汇能日内移峰试算"; break;
+            default: return;
+        }
+        print(title, "window.analysisPrint?.printFailed()");
+    }
+
+    private void print(String title, String failure) {
         activity.runOnUiThread(() -> {
             if (destroyed) return;
             if (!activity.hasWindowFocus()) {
-                web.evaluateJavascript("window.dailyReport?.printFailed()", null);
+                web.evaluateJavascript(failure, null);
                 return;
             }
             try {
@@ -86,12 +102,12 @@ final class FieldTools {
                 // Android paints the WebView background even in the A4 margins.
                 // MainActivity restores the screen color when the preview closes.
                 web.setBackgroundColor(android.graphics.Color.WHITE);
-                if (printer.print("汇能运行日报", web.createPrintDocumentAdapter("汇能运行日报"),
+                if (printer.print(title, web.createPrintDocumentAdapter(title),
                         new PrintAttributes.Builder().setMediaSize(PrintAttributes.MediaSize.ISO_A4).build()) == null)
                     throw new IllegalStateException("Printing unavailable");
             } catch (RuntimeException failed) {
                 web.setBackgroundColor(android.graphics.Color.rgb(11,22,37));
-                web.evaluateJavascript("window.dailyReport?.printFailed()", null);
+                web.evaluateJavascript(failure, null);
             }
         });
     }

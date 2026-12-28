@@ -5,6 +5,9 @@
 .td-tools button { min-width:42px; justify-content:center }
 .td-source { display:grid; font-size:12px; gap:3px; margin-top:-6px }
 .td-source:empty { display:none }
+.td-export { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:10px; align-items:center }
+.td-export .ap-actions { min-width:94px; max-width:160px }
+.td-export small { font-size:12px }
 .td-nav { grid-template-columns:1fr 1fr; padding:3px; background:var(--surface); border-radius:11px }
 .td-nav button { border-radius:8px; font-size:14px; color:var(--muted); min-height:40px }
 .td-nav button[aria-pressed=true] { background:#204a76; color:var(--ink); font-weight:600 }

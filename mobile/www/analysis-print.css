@@ -1,0 +1,36 @@
+.ap-actions { display:flex; gap:8px; justify-content:flex-end; flex-wrap:wrap }
+.ap-export {
+  min-height:44px; padding:0 14px; color:var(--accent); font-size:14px; font-weight:600;
+  background:var(--field); border-radius:9px; border:1px solid var(--rule);
+}
+.ap-export:active { background:#204a76 }
+.ap-error { flex-basis:100%; color:var(--alarm); text-align:right }
+.ap-error:empty,#analysisPrint { display:none }
+@container (max-width:520px) {
+  .ap-export { flex:1; padding:0 4px }
+}
+@media print {
+  /* A4 paper, margins and page numbers shared with daily-report.css. */
+  body.ap-printing { background:white; color:#142536; color-scheme:light; padding:0; margin:0; overflow:visible }
+  body.ap-printing>*:not(#analysisPrint),body.ap-printing dialog::backdrop { display:none !important }
+  #analysisPrint { display:block; width:100%; font-size:9pt; line-height:1.4; --muted:#41566c }
+  #analysisPrint p { margin:5pt 0; color:var(--muted); break-inside:avoid }
+  #analysisPrint .ap-header {
+    border-bottom:2pt solid #145585; display:flex; gap:12pt; align-items:baseline;
+    justify-content:space-between; padding-bottom:6pt; break-after:avoid;
+  }
+  #analysisPrint h2 { margin:0; font-size:16pt; flex:none }
+  #analysisPrint .ap-header strong { text-align:right }
+  #analysisPrint .ap-metrics {
+    display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:6pt;
+    margin:10pt 0; break-inside:avoid;
+  }
+  #analysisPrint .ap-metrics small { display:block; font-size:8pt; color:var(--muted) }
+  #analysisPrint .ap-metrics strong { display:block; font-size:12pt; color:#145585 }
+  #analysisPrint table { border-collapse:collapse; width:100%; margin-top:8pt; font-size:8.5pt }
+  #analysisPrint thead { display:table-header-group; break-inside:avoid }
+  #analysisPrint tr,#analysisPrint .ap-compact { break-inside:avoid }
+  #analysisPrint :is(td,th) { padding:3pt; border-bottom:.6pt solid #c9d3df; text-align:right }
+  #analysisPrint :is(td,th):first-child { text-align:left }
+  #analysisPrint .ap-caption { font-size:10pt; color:#145585; border-color:#145585 }
+}

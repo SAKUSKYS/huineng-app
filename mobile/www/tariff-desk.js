@@ -58,6 +58,7 @@ window.tariffDesk = (() => {
         el('span','','截至 '+stamp(at).slice(5)+' · 接收 '+stamp(received).slice(5)))
     }
     const warning=error || (closed?'连接中断':model && v.timestamp-model.at>=(v.hours===168 && v.mode==='exchange'?48:10)*60000?'历史待更新':'')
+    v.exports.enable(!!v.printable && !!model && !warning && !v.reload.disabled)
     if (warning) info.append(el('span','warn',warning+(model?' · 上次结果已失效':'')))
   }
   function snapshot(v,history,record) {
@@ -81,7 +82,7 @@ window.tariffDesk = (() => {
     const at=samples.at(-1).time
     const span={start:at-v.hours*3600000,end:at}
     return {at,span,received:Date.now(),revision:record?.revision,custom:!!(plan||book),
-      gatewayId:gatewayId || expected,source:history.source==='ingest'?'上报历史':'网关历史',
+      gatewayId:gatewayId || expected,source:history.source==='ingest'?'上报历史':history.source==='simulation'?'网关仿真历史':'网关历史',
       replay:samples.some(s=>s.backfilled) || Array.isArray(history.backfillRanges) &&
         history.backfillRanges.some(r=>r && r.start<=at && r.end>=span.start),
       samples:samples.map(s=>s.gapBefore ? {...s,breakBefore:true}:s),
@@ -119,7 +120,6 @@ window.tariffDesk = (() => {
       try { v.model=snapshot(v,history.data,rate?.data) }
       catch (e) { v.error=e.message; v.model=null }
     }
-    caption(v)
     render(v)
   }
   function switchMode(v,mode) {
@@ -138,12 +138,15 @@ window.tariffDesk = (() => {
     picker.onchange=()=>{v.day=picker.value;render(v);$('tdDay').focus({preventScroll:true})}
     return {chosen,picker}
   }
-  function drawBands(rows) {
+  function bandTotals(rows) {
     const {sumExchange}=window.HuinengEnergy.exchange
-    const groups=Object.entries(colors).map(([label,color])=>{
+    return Object.entries(colors).map(([label,color])=>{
       const selected=rows.filter(r=>r.current.kind===label)
       return {label,color,selected,totals:sumExchange(selected,null)}
     }).filter(g=>g.selected.length)
+  }
+  function drawBands(rows) {
+    const groups=bandTotals(rows)
     const max=Math.max(0,...groups.map(g=>g.totals.purchased || 0))
     const table=box('td-bands',heading('分时购电','电量 kWh · 购电费 元'))
     for (const {label,color,totals} of groups) {
@@ -158,12 +161,62 @@ window.tariffDesk = (() => {
     }
     return table
   }
+  function printReport(v) {
+    if (v!==active || !v.printable || v.exports.buttons[0].disabled) return
+    const {report,metrics,table}=window.analysisPrint
+    const {source,span,received,revision,custom,replay,gatewayId}=v.model
+    const {exchange,shift,calendar}=window.HuinengEnergy
+    const {rows,s,sale,plan,terms}=v.printable
+    const paper=report(plan?'日内移峰试算':'分时购售电分析',(v.point.device||v.point.name)+' · '+v.point.id,
+      [source,gatewayId,replay?'含补传':'',custom?'个人电价':'默认分时价',revision!=null?'电价记录 V'+revision:''].filter(Boolean).join(' · '),received)
+    const note=text=>paper.append(el('p','',text))
+    note(calendar.siteDateTime(span.start,true)+' 至 '+calendar.siteDateTime(span.end,true)+
+      '（北京） · 全部 '+v.hours+' 小时 · 仅供试算，缺测不外推，— 表示未计或不适用。')
+    if (!plan) {
+      note(v.direction.selectedOptions[0].text+' · 有效覆盖 '+percent(s.coverage)+' · 缺测 '+
+        number((span.end-span.start-s.covered)/60000)+' 分钟 · 售电价 '+(sale==null?'未填':sale+' 元/kWh'))
+      note('按有效功率线性积分，购电和送出分开核算。净费用 = 购电费 − 送出收益，不含基本费和力调。')
+      paper.append(metrics([['购电 / kWh',number(s.purchased)],['送出 / kWh',number(s.sent)],
+        ['送出收益 / 元',number(s.revenue)],['当前净费用 / 元',number(s.current.net)]]),
+        table('购电方案对比',['方案','购电费 / 元','均价 / 元/kWh','净费用 / 元'],
+          [['当前',s.current],['备选',s.alternative]].map(([name,q])=>[name,number(q.expense),number(q.average,4),number(q.net)])),
+        table('分时汇总 · 当前方案',['档位','有效覆盖','购电量 kWh','送出量 kWh','购电费 元'],
+          bandTotals(rows).map(({label,totals:t})=>[label,percent(t.coverage),number(t.purchased),number(t.sent),number(t.current.expense)])))
+      for (const day of exchange.exchangeDays(rows)) {
+        const d=exchange.sumExchange(day.rows,sale)
+        paper.append(table(day.date+' · 购电 '+number(d.purchased)+' kWh · 送出 '+number(d.sent)+' kWh · 覆盖 '+percent(d.coverage),
+          ['时段','当前 元/kWh','备选 元/kWh','覆盖','购电 kWh','送出 kWh','购电费 元'],
+          day.rows.map(r=>[clock(r.start)+'–'+(clock(r.end)==='00:00'?'24:00':clock(r.end)),r.current.kind+' '+r.current.price,
+            r.alternative.kind+' '+r.alternative.price,percent(r.covered/(r.end-r.start)),number(r.purchased),
+            number(r.sent),number(exchange.sumExchange([r],sale).current.expense)])))
+      }
+      return paper
+    }
+    note(v.side.selectedOptions[0].text+' · '+v.range.selectedOptions[0].text+' · '+shift.scheduleLabel(terms.schedule)+
+      ' · 每段 15 分钟，纳入 '+plan.count+' / '+plan.total+' 段，缺测 '+plan.missing+' 段，反送 '+plan.reverse+' 段。')
+    note('可移比例 '+terms.ratio+'% · 功率 '+(terms.power==null?'按比例':terms.power+' kW')+
+      ' · 移入上限 '+(terms.limit==null?'日内峰值':terms.limit+' kW')+' · 单位成本 '+terms.unitCost+' 元/kWh')
+    note('只计完整正向窗口，等功率日内配对，移入不超过当天观测峰值。不含基本费及力调，收益与成本分别汇总至分。')
+    paper.append(metrics([['移峰前 / 元',number(plan.before)],['移峰后含成本 / 元',number(plan.after)],
+      ['可移电量 / kWh',number(plan.moved)],['预计净节省 / 元',number(plan.net)]]))
+    note('价差收益 '+number(plan.gross)+' 元 · 移峰成本 '+number(plan.cost)+' 元 · 盈亏平衡成本 '+number(plan.breakEven,4)+' 元/kWh')
+    paper.append(table('每日试算',['日期','有效 / 全部','原峰值 kW','调整后 kW','移峰 kWh','净节省 元'],
+      plan.days.map(d=>[d.date,d.slots.length+' / '+d.total,number(d.peak),number(d.afterPeak),
+        number(d.slots.length?d.moved:null),number(d.slots.length?d.net:null)])))
+    for (const d of plan.days) if (d.pairs.length)
+      paper.append(table(d.date+' · 配对明细（时刻为窗口起点）',
+        ['移出','移入','移出 元/kWh','移入 元/kWh','功率 kW','移峰 kWh','节省 元'],
+        d.pairs.map(p=>[clock(p.from.start),clock(p.to.start),number(p.from.price,4),number(p.to.price,4),
+          number(p.kw),number(p.kwh),number(p.net)])))
+    return paper
+  }
   function quote(v) {
     const {exchangeRows,sumExchange,exchangeDays,parseSalePrice}=window.HuinengEnergy.exchange
     const sale=parseSalePrice(v.sale.value)
     const {samples,span,book}=v.model
     const rows=exchangeRows(samples,v.hours,span,book,Number(v.direction.value))
     const s=sumExchange(rows,sale)
+    if (s.covered && !Number.isNaN(sale)) v.printable={rows,s,sale}
     const {current:c,alternative:a}=s
     const totals=box('td-summary',
       small('有效覆盖 '+percent(s.coverage)+' · '+(v.hours===24?'24 小时':'7 天')),
@@ -258,6 +311,7 @@ window.tariffDesk = (() => {
     const windows=shift.shiftWindows(samples,v.hours,span,book,v.side.value)
     const plan=windows && shift.shiftPlan(windows,terms)
     if (!plan?.count) return [el('p','empty','暂无完整的正向用电窗口')]
+    v.printable={plan,terms}
     const totals=box('td-summary',
       small('有效时段 '+plan.count+' / '+plan.total+' · 每段 15 分钟'),
       box('td-line',metric('预计净节省 / 元',plan.net,'tdSaving','td-lead'),metric('可移电量 / kWh',plan.moved,'','td-lead')),
@@ -289,8 +343,10 @@ window.tariffDesk = (() => {
   }
   function render(v) {
     if (active!==v) return
-    if (!v.model) { v.result.replaceChildren(); return }
-    v.result.replaceChildren(...(v.mode==='exchange'?quote(v):estimate(v)))
+    v.printable=null
+    if (!v.model) v.result.replaceChildren()
+    else v.result.replaceChildren(...(v.mode==='exchange'?quote(v):estimate(v)))
+    caption(v)
   }
   function advanced(v) {
     const {shiftWeek,quarterLabel}=window.HuinengEnergy.shift
@@ -358,11 +414,15 @@ window.tariffDesk = (() => {
     for (const node of [v.sale,v.ratio,v.cost,v.power,v.limit]) node.oninput=()=>render(v)
     v.result=box('td-results')
     v.result.id='tdResult'
+    v.exports=window.analysisPrint.actions([['导出 PDF',()=>v.mode,()=>printReport(v)]])
     root.replaceChildren(box('td-page',box('td-tools',circuit,hours,v.reload),v.info,v.nav,v.exchange,v.shift,
-      v.result,small('北京时间 · 按有效功率历史测算 · 不含缺测时段')))
+      box('td-export',small('北京时间 · 按有效功率历史测算 · 不含缺测时段'),v.exports.node),v.result))
     switchMode(v,'exchange')
   }
-  function reset() { active=null }
+  function reset() {
+    if (active) window.analysisPrint.clear()
+    active=null
+  }
   function update(state) {
     if (!active) return
     Object.assign(active,state)

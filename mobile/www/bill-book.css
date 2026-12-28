@@ -1,6 +1,10 @@
 .bb-controls { display:grid; grid-template-columns:minmax(0,1fr) 104px 44px; gap:8px }
 .bb-refresh { color:var(--accent); background:var(--field); border-radius:10px }
-.bb-status { color:var(--muted); font-size:13px; margin:10px 0 14px }
+.bb-actions { display:grid; gap:8px; margin:10px 0 14px; align-items:center }
+.bb-status { color:var(--muted); font-size:13px; margin:0 }
+@container(min-width:640px) {
+  .bb-actions { grid-template-columns:minmax(0,1fr) auto }
+}
 .bb-warn { color:var(--alarm) }
 .bb-accent { color:var(--accent) }
 .bb-ok { color:var(--ok) }

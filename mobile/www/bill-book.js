@@ -8,7 +8,7 @@ window.billBook = (() => {
       throw new Error('站点或版本无效')
     const {decodeYear,annualReview} = window.HuinengEnergy.year
     const rows = decodeYear(data.value,year)
-    return {rows,...annualReview(rows)}
+    return {rows,revision:data.revision,...annualReview(rows)}
   }
   const decimal = (n,digits=2)=>n==null ? '—' : window.HuinengEnergy.bill.decimal(n,digits,true)
   const box = (cls,...children)=>{
@@ -87,6 +87,66 @@ window.billBook = (() => {
     return body
   }
 
+  function billReport(v,annual) {
+    const {report,metrics,table}=window.analysisPrint
+    const {billModes,billKinds,compareMonths,difference}=window.HuinengEnergy.bill
+    const s=v.report
+    if (active!==v || !s?.rows.length || v.refresh.disabled || v.error) return
+    const row=s.rows.find(r=>numberOf(r)===v.month)
+    const paper=report(annual?v.year.value+' 年度电费账单':row.date+' 月度电费账单',
+      v.point.selectedOptions[0].text,'个人底稿 · 年度记录 V'+s.revision+(annual?'':' · 月度 V'+row.revision),v.at)
+    const note=text=>paper.append(el('p','',text))
+    note('按已保存底稿复核，分项四舍五入至分。差额 = 核算 − 应付，— 表示未录或不适用。仅供核对。')
+    const invoice=r=>r.delta==null?'—':decimal(r.total-r.delta)
+    if (annual) {
+      paper.append(metrics([['累计核算 / 元',decimal(s.total)],['电量 / kWh',decimal(s.energy,3)],
+        ['加权单价 / 元/kWh',decimal(s.mean,4)],['绝对差额 / 元',s.reconciled.length?decimal(s.absDelta):'—']]))
+      note('已录 '+s.rows.length+' / 12 月 · 已核 '+s.reconciled.length+' 月 · 差异 '+s.differences.length+
+        ' 月。含所有已录月份，未录月份不折算。')
+      paper.append(table('月度核对 · 金额单位为元',['账期','版本','计费方式','电量 kWh','核算','应付','差额'],
+        Array.from({length:12},(_,i)=>{
+          const item=s.rows.find(r=>numberOf(r)===i+1)
+          const r=item?.result
+          return item?[monthOf(item),'V'+item.revision,billModes[item.bill.mode],decimal(r.energy,3),
+            decimal(r.total),invoice(r),difference(r.delta)]:[i+1+'月','未录',null,null,null,null,null]
+        })))
+      paper.append(table('费用构成 · 元',['账期','电量费','按量附加','基本费','力调','其他调整'],
+        s.rows.map(item=>{
+          const r=item.result
+          return [monthOf(item),decimal(r.power),decimal(r.extra),decimal(r.base),decimal(r.adjustment),
+            item.bill.other?decimal(r.other):'—']
+        })))
+      if (s.comparable.length) paper.append(table('基本费比选 · 仅含 '+s.comparable.map(monthOf).join('、'),
+        ['计费方式','合计 / 元','较已选方式 / 元'],[['各月已选',decimal(s.applied),null],
+          ...s.choices.map(c=>[billModes[c.key],decimal(c.cost),difference(c.delta)])]))
+      else note('暂无三种基本费参数齐全的两部制账期。')
+      return paper
+    }
+    const {bill:b,result:r}=row
+    paper.append(metrics([['核算 / 元',decimal(r.total)],['账单应付 / 元',invoice(r)],
+      ['差额 / 元',difference(r.delta)],['综合单价 / 元/kWh',decimal(r.mean,4)]]),
+      table('分时电量与附加',['项目','用电量 kWh','单价 元/kWh','金额 元'],[
+        ...b.bands.map((band,i)=>[billKinds[i],band.kwh||null,band.price||null,decimal(r.bands[i])]),
+        ['电量费',decimal(r.energy,3),null,decimal(r.power)],
+        ...r.unitsByType.map(u=>[u.title,u.amount==null?null:decimal(r.energy,3),b[u.key]||null,decimal(u.amount)]),
+        ['按量附加合计',null,null,decimal(r.extra)]]))
+    const basis=b.mode==='capacity'?b.capacity+' kVA × '+b.capacityPrice+' 元/kVA':
+      b.mode==='none'?'—':'最大需量 '+b.peak+' kW · 单价 '+b.demandPrice+' 元/kW'
+    paper.append(table('基本电费与调整',['项目','计费依据','金额 元'],[
+      [billModes[b.mode],basis,decimal(r.base)],
+      ...(b.mode==='contract'?[['其中合同基费',b.contract+' kW',decimal(r.basic.signedBase)],
+        ['其中超限费用','宽限 '+b.allowance+'% · 倍率 '+b.multiplier,decimal(r.basic.excess)]]:[]),
+      ['力调',b.adjustBase?b.adjustBase+' × '+b.adjustPercent+'%':null,decimal(r.adjustment)],
+      ['其他调整',null,b.other?decimal(r.other):'—']]))
+    const prev=s.rows.find(r=>numberOf(r)===v.month-1)
+    if (prev) {
+      const change=compareMonths(b,r,prev.bill)
+      paper.append(table('环比 · 上期 '+prev.date+' V'+prev.revision,['项目','变动 / 元'],
+        [...change.items,['合计',change.total]].map(([name,value])=>[name,difference(value)])))
+    } else note(v.month===1?'未读取上年 12 月，不计算环比。':'上月暂无底稿，不计算环比。')
+    return paper
+  }
+
   function draw(v) {
     const s = v.report
     if (!s.rows.length) {
@@ -128,6 +188,7 @@ window.billBook = (() => {
       const choices = v.onlyDiff ? s.differences : s.rows
       const row = choices.find(r=>numberOf(r)===month) || choices[choices.length-1]
       v.month = numberOf(row)
+      v.exports.buttons[0].textContent='导出 '+monthOf(row)+' PDF'
       toggle.setAttribute('aria-pressed',String(v.onlyDiff))
       buttons.forEach((b,i)=>{
         b.disabled = !choices.some(r=>numberOf(r)===i+1)
@@ -153,6 +214,7 @@ window.billBook = (() => {
   function status(v,message='') {
     const info = v.at ? '个人底稿 · '+stamp(v.at)+' 接收（北京）' : ''
     v.error=message
+    v.exports.enable(!!v.report?.rows.length && !message && !v.refresh.disabled)
     v.status.classList.toggle('bb-warn',!!message)
     v.status.textContent = [message || (v.refresh.disabled?'读取中…':''),info].filter(Boolean).join(' · ')
   }
@@ -163,6 +225,7 @@ window.billBook = (() => {
   function discard(v) {
     v.at=0
     v.month=0
+    v.exports.buttons[0].textContent='导出月账 PDF'
     v.onlyDiff=false
     v.report=null
     v.output.replaceChildren()
@@ -221,12 +284,16 @@ window.billBook = (() => {
     const line=el('p','bb-status')
     line.setAttribute('role','status')
     const output=box('bb-output')
-    const v=active={root,opts,point,year,refresh,status:line,output,seq:0}
+    const exports=window.analysisPrint.actions([
+      ['导出月账 PDF',()=>'month',()=>billReport(v,false)],
+      ['导出全年 PDF',()=>'year',()=>billReport(v,true)]])
+    const v=active={root,opts,point,year,refresh,status:line,output,exports,seq:0}
     year.onchange=point.onchange=()=>load(v)
-    root.replaceChildren(controls,line,output)
+    root.replaceChildren(controls,box('bb-actions',line,exports.node),output)
     load(v)
   }
   function reset() {
+    if (active) window.analysisPrint.clear()
     active?.root.replaceChildren()
     active=null
   }
