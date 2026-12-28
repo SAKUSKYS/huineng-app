@@ -127,7 +127,17 @@
 .wide #alarmPreview { grid-column:2 }
 .tablet #gatewayHealth,.tablet #favoriteList { grid-column:1/-1 }
 .wide #favoriteList .pinned-grid { grid-template-columns:repeat(auto-fit,minmax(180px,1fr)) }
-.wide #spatial { display:grid; grid-template-columns:minmax(0,1fr) clamp(300px,28%,420px); height:100%; grid-template-rows:minmax(460px,1fr) }
+.wide #spatial { display:grid; grid-template-columns:minmax(0,1fr) clamp(346px,32%,448px); height:100%; grid-template-rows:minmax(460px,1fr) }
+.wide #modelInspector { overscroll-behavior-y:contain; scrollbar-width:thin; scrollbar-color:#345675 transparent }
+.tablet #spatial .tw-top { container-type:inline-size }
+.tw-meter { display:flex; gap:14px }
+.tw-meter .tw-primary { flex:1; font-size:13px; padding-right:15px; text-align:left }
+.tw-meter .tw-primary+.tw-primary { padding-left:14px; border-left:1px solid var(--rule) }
+.tw-meter .meter-value b { font-size:26px; letter-spacing:0 }
+.tw-meter .meter-value small { margin-left:4px; font-size:13px }
+.tw-meter .meter-value.warn { color:var(--alarm) }
+.tw-details { display:flex; gap:18px }
+.tw-details .relation { flex:1 }
 .wide:not(.docked) :is(#deviceList,#pointList)>.group { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); column-gap:26px }
 .wide:not(.docked) :is(#deviceList,#pointList) .row:nth-child(2) { border-top:0 }
 .wide:not(.docked) #alarmList { container-type:inline-size }

@@ -195,6 +195,7 @@ window.tablet = (() => {
     window.addEventListener('orientationchange',resize)
   }
   function reset() {
+    window.twinDiagnostics.reset()
     dragging=fraction=null
     document.body.style.removeProperty('--dock')
     generation++
@@ -336,7 +337,10 @@ window.tablet = (() => {
       }
       chip.replaceChildren(el('small','',p.device || id),pointValue(p,'tw-value'))
     }
-    if (tab !== 'spatial') return
+    if (tab !== 'spatial') {
+      window.twinDiagnostics.reset()
+      return
+    }
     const aside = $('modelInspector')
     const scroll = aside.dataset.focus === (chosenId || '') ? aside.scrollTop : 0
     aside.dataset.focus = chosenId || ''
@@ -348,10 +352,11 @@ window.tablet = (() => {
     const head = el('div','tw-caption')
     head.append(el('h3','',rows[0]?.device || '全站监测'),el('small',state.cls,state.label))
     const info = el('div','tw-details')
+    const meter = el('div','tw-meter')
     if (primary) {
       const action = pointAction(primary,'tw-primary')
       action.append(el('span','',primary.name),pointValue(primary,'meter-value'),icon('next'))
-      info.append(action)
+      meter.append(action)
     }
     if (rows.length) {
       if (rows[0].device) info.append(deviceLinkButton(rows[0].device))
@@ -359,7 +364,7 @@ window.tablet = (() => {
     }
     const recent = el('div','tw-recent')
     const active = alarms.filter(a=>a.end == null)
-    recent.append(el('h3','','未恢复告警 · '+active.length))
+    recent.append(el('h3','',alarmFeed.error ? '告警更新失败'+(alarmFeed.at?' · 上次记录':'') : '未恢复告警 · '+active.length))
     for (const alarm of active.slice(0,4)) recent.append(alarmRow(alarm))
     const readings = el('div','tw-readings')
     const visible = rows.length ? rows : Array.from(groups.values()).map(primaryPoint)
@@ -371,8 +376,14 @@ window.tablet = (() => {
       bar.append(more)
     }
     readings.append(bar)
-    for (const p of visible) readings.append(pointRow(p,''))
-    aside.replaceChildren(...(locating ? [faultList()] : []),head,info,recent,readings)
+    const faultPanel = locating ? faultList() : null
+    if (rows.length) {
+      window.twinDiagnostics.mount(aside,{id:chosenId,rows,head,info,meter,recent,readings,faults:faultPanel})
+    } else {
+      window.twinDiagnostics.reset()
+      for (const p of visible) readings.append(pointRow(p,''))
+      aside.replaceChildren(...(faultPanel ? [faultPanel] : []),head,meter,recent,readings)
+    }
     aside.scrollTop = scroll
   }
   function deviceLinkButton(device) {

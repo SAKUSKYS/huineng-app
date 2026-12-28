@@ -174,6 +174,11 @@ window.monitorTrend = (() => {
       dot(x(last.time),y(last.value),5,'rgba(98,186,255,.26)')
       dot(x(last.time),y(last.value),2.6,'#a3deff')
     }
+    const anchor = view.options.replay?.at
+    if (anchor>=start && anchor<=model.end) {
+      ctx.fillStyle = '#ffbf85'
+      ctx.fillRect(Math.min(right-2,Math.round(x(anchor))),top,2,bottom-top)
+    }
     if (cursor == null) return
     const s = rows[cursor]
     if (s.from) {
@@ -602,10 +607,12 @@ window.monitorTrend = (() => {
       return button
     })
     installCursor(view)
-    if (key === 'detail' || key === 'device') {
+    if (key === 'detail' || key === 'device' || key === 'spatial') {
       view.range = installRange(view)
       view.list = installList(view)
     }
+    // The 3D inspector can change gateway without changing the station session.
+    if (key === 'spatial') view.privateKeys = new Set()
     if (window.ResizeObserver) {
       view.observer = new ResizeObserver(() => draw(view))
       view.observer.observe(plot)
@@ -647,7 +654,9 @@ window.monitorTrend = (() => {
     } else {
       if (!origin || !/^[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+$/.test(point.id) || point.id.length > 64)
         return {error:'该测点暂无历史记录'}
-      const response = await station.request(origin,'history?point='+encodeURIComponent(point.id)+'&hours='+hours)
+      const end = options.replay?.end
+      const response = await station.request(origin,'history?point='+encodeURIComponent(point.id)+'&hours='+hours+
+        (end ? '&end='+end : ''))
       if (response.status === 401) return {expired:true,error:'登录已过期'}
       if (response.status === 403) return {error:'没有历史数据查看权限'}
       if ([400,404,409].includes(response.status)) return {error:'该测点暂无历史记录'}
@@ -662,7 +671,8 @@ window.monitorTrend = (() => {
   function load(view, force = false) {
     const {options,hours} = view
     const {point} = options
-    const id = JSON.stringify([point.id,point.unit,hours])
+    const id = JSON.stringify([point.id,point.unit,hours,view.privateKeys ? view.key : null,options.replay?.end])
+    view.privateKeys?.add(id)
     const hit = cache.get(id)
     const manual = options.manual != null ? options.manual : document.getElementById('interval')?.value === '0'
     const old = view.id === id
@@ -673,7 +683,8 @@ window.monitorTrend = (() => {
       view.list?.reset()
     }
     const name = point.name || point.id
-    const label = (point.device || '')+' '+name+'近'+hours+'小时历史趋势，滑动或用方向键查看读数'
+    const range = options.replay ? '历史回看 '+clock(options.replay.at,true) : '近'+hours+'小时历史趋势'
+    const label = (point.device || '')+' '+name+range+'，滑动或用方向键查看读数'
     if (view.name.textContent !== name) view.name.textContent = name
     if (view.canvas.getAttribute('aria-label') !== label) view.canvas.setAttribute('aria-label',label)
     if (!old) view.buttons.forEach((button,i) => button.setAttribute('aria-pressed',[1,6,24][i] === hours))
@@ -707,6 +718,18 @@ window.monitorTrend = (() => {
       view.task = null
       present(view,result)
     })
+  }
+
+  function unmount(key) {
+    const view = charts.get(key)
+    if (!view) return
+    view.observer?.disconnect()
+    view.root.remove()
+    charts.delete(key)
+    for (const id of view.privateKeys || []) {
+      pending.delete(id)
+      cache.delete(id)
+    }
   }
 
   function reset() {
@@ -755,5 +778,5 @@ window.monitorTrend = (() => {
     }
   }
   if (!window.ResizeObserver) window.addEventListener('resize',() => charts.forEach(draw))
-  return {mount,reset,refresh}
+  return {mount,unmount,reset,refresh}
 })()
