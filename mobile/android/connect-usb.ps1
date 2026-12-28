@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [string]$Adb,
-    [ValidateSet('power-room', 'solar-station', 'storage-station')]
+    [ValidateSet('power-room', 'solar-station', 'storage-station', 'enterprise-demo')]
     [string]$Project = 'power-room',
     [switch]$AllProjects,
     [switch]$Install,
@@ -28,7 +28,7 @@ function Invoke-UsbDevice([string[]]$Commands) {
     return $result
 }
 if ((Invoke-UsbDevice @('get-state')) -ne 'device') { throw 'The USB device is not ready.' }
-$stations = [ordered]@{ 'power-room'=18741; 'solar-station'=18751; 'storage-station'=18761 }
+$stations = [ordered]@{ 'power-room'=18741; 'solar-station'=18751; 'storage-station'=18761; 'enterprise-demo'=18731 }
 if ($AllProjects) {
     if ($Install -or $PSBoundParameters.ContainsKey('Project')) {
         throw 'Use -AllProjects without -Project or -Install.'
@@ -59,10 +59,19 @@ if ($Disconnect) {
 }
 $station = "http://127.0.0.1:$number"
 $session = Invoke-RestMethod -Uri "$station/api/session" -TimeoutSec 4 -MaximumRedirection 0
-if ($session.mode -ne 'demo') { throw 'USB preview requires a simulated project in demo mode.' }
-$snapshot = Invoke-RestMethod -Uri "$station/api/telemetry" -TimeoutSec 4 -MaximumRedirection 0
-if ($snapshot.site.projectId -ne $Project -or $snapshot.source -ne 'simulation') {
-    throw "Local port $number does not serve the simulated $Project project."
+if ($Project -eq 'enterprise-demo') {
+    # Validate the signed-in project's public identity without opening a session.
+    $manifest = Invoke-RestMethod -Uri "$station/api/management/v1/manifest" -TimeoutSec 4 -MaximumRedirection 0
+    if ($manifest.projectId -ne $Project -or $manifest.role -ne 'customer' -or
+            $session.mode -ne 'login' -or $session.canSetup -ne $false) {
+        throw 'USB requires a configured enterprise preview with login enabled.'
+    }
+} else {
+    if ($session.mode -ne 'demo') { throw 'USB preview requires a simulated project in demo mode.' }
+    $snapshot = Invoke-RestMethod -Uri "$station/api/telemetry" -TimeoutSec 4 -MaximumRedirection 0
+    if ($snapshot.site.projectId -ne $Project -or $snapshot.source -ne 'simulation') {
+        throw "Local port $number does not serve the simulated $Project project."
+    }
 }
 if ($Install) {
     $root = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent

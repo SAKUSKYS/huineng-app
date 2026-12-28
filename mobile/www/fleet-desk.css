@@ -1,0 +1,59 @@
+.fd-workspace,.fd-grid,.fd-body,.fd-detail,.fd-list,.fd-day { display:grid; gap:12px; min-width:0; align-content:start; grid-template-columns:minmax(0,1fr) }
+.fd-workspace :is(small,b,strong) { overflow-wrap:anywhere; min-width:0; font-variant-numeric:tabular-nums }
+.fd-workspace :is(button,select,input) { min-width:0; min-height:44px; border-radius:9px; background:var(--field); color:var(--ink); padding:6px 10px; font-size:14px; text-align:center; border:1px solid transparent }
+.fd-workspace :is(button:active,button[aria-pressed=true]) { color:var(--accent); background:#163853; border-color:#347cb7 }
+.fd-workspace small { color:var(--muted); font-size:13px }
+.fd-workspace .warn { color:#ffc378 }
+.fd-plan,.fd-list,.fd-detail { padding:16px; border-radius:14px; background:var(--surface); min-width:0 }
+.fd-plan { padding:0 16px }
+.fd-plan summary { cursor:pointer; padding-block:13px; color:var(--accent); font-size:14px }
+.fd-plan .fd-row { flex-wrap:wrap; margin:12px 0 }
+.fd-plan .fd-row small { flex:1 }
+.fd-plan button:last-child { background:#245990 }
+.fd-editor { display:grid; grid-template-columns:1.3fr repeat(3,minmax(0,1fr)); align-items:center; gap:6px; text-align:center; margin-bottom:10px }
+.fd-editor input { padding-inline:2px; width:100%; font-size:15px }
+.fd-tools { display:grid; grid-template-columns:minmax(130px,2fr) minmax(80px,1fr) minmax(80px,1fr) auto; gap:8px }
+.fd-tools select,.fd-list select { width:100% }
+.fd-filters,.fd-dates,.fd-row,.fd-heading,.fd-readout { display:flex; justify-content:space-between; align-items:center; min-width:0; gap:8px }
+.fd-filters { flex-wrap:wrap }
+.fd-filters button { flex:1 0 90px }
+.fd-heading h3 { font-size:16px; margin:0; overflow-wrap:anywhere }
+.fd-heading small { text-align:right }
+.fd-workspace .fd-site { display:grid; padding:12px; gap:8px; text-align:left; grid-template-columns:minmax(0,1fr) }
+.fd-site b { color:var(--ink) }
+.fd-site strong { color:var(--accent); text-align:right; flex-shrink:0 }
+.fd-bar,.fd-track { display:flex; height:5px; background:#2c445c; border-radius:3px; overflow:hidden }
+.fd-bar i,.fd-track i { background:#67b8ff; display:block; width:100% }
+.fd-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:12px 6px; border-block:1px solid var(--rule); padding-block:16px }
+.fd-metric { display:grid; gap:6px; align-content:start }
+.fd-metric strong { font-size:clamp(18px,1.7vw,26px); color:var(--ink) }
+.fd-metric:nth-child(2) strong,.fd-readout strong { color:var(--ok) }
+.fd-dates { flex-wrap:wrap; justify-content:start; gap:5px }
+.fd-dates button { flex:1 0 65px; display:grid; gap:6px; padding:6px 2px; font-size:13px }
+.fd-track { margin:auto; width:48%; height:46px; align-items:end }
+.fd-plot { display:flex; position:relative; height:108px; gap:1px; border-block:1px solid var(--rule); align-items:end; background:repeating-linear-gradient(var(--rule) 0 1px,transparent 1px 25%) }
+.fd-plot i { position:relative; flex:1; background:#68b2fd }
+.fd-plot [data-kind=峰] { background:#ffb769 }
+.fd-plot [data-kind=谷] { background:#57d4b4 }
+.fd-plot [data-kind=缺] { background:#475970 }
+.fd-plot i.current { box-shadow:0 0 0 1px white }
+.fd-day input[type=range] { padding:0; width:100%; margin:-9px 0; accent-color:var(--accent); background:transparent }
+.fd-readout { padding:12px; border-radius:8px; background:var(--bg); font-size:14px; flex-wrap:wrap }
+.fd-bands { display:grid; gap:4px; grid-template-columns:.55fr 1.2fr 1.3fr 1fr; text-align:right; font-size:14px; border-top:1px solid var(--rule); padding-top:10px; overflow-wrap:anywhere }
+.fd-bands :first-child { text-align:left }
+@container(min-width:760px) {
+  .fd-grid { grid-template-columns:minmax(236px,31%) minmax(0,1fr); align-items:start }
+  .fd-list { max-height:calc(100dvh - 284px); min-height:315px; overflow:auto; position:sticky; top:0 }
+  .fd-plan .fd-editor { max-width:700px }
+}
+@container(max-width:920px) {
+  .fd-metrics { grid-template-columns:1fr 1fr }
+}
+@media(max-width:500px) {
+  .fd-tools { grid-template-columns:minmax(0,1fr) auto auto }
+  .fd-tools :first-child { grid-column:1/4 }
+  .fd-tools select { font-size:13px; padding-inline:4px }
+  .fd-filters button { flex-basis:40% }
+  .fd-plan,.fd-detail,.fd-list { padding-inline:10px }
+  .fd-list { max-height:330px; overflow:auto }
+}
