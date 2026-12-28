@@ -65,9 +65,9 @@ await page.exposeFunction('mockStation',async ({path,method,origin})=>{
   }
   return [404,{}]
 })
-await page.addInitScript(origin=>{
+await page.addInitScript(({origin,name})=>{
   window.HuinengNative={
-    savedStation:()=>JSON.stringify({origin,name:'配电房'}),
+    savedStation:()=>JSON.stringify({origin,name}),
     clearSession(){},
     async request(raw) {
       const query = JSON.parse(raw)
@@ -75,7 +75,7 @@ await page.addInitScript(origin=>{
       window.onHuinengResponse(query.id,status,data)
     }
   }
-},host)
+},{origin:host,name:telemetry.site?.name || (pv?'光伏站':'储能站')})
 
 const $ = selector=>page.locator(selector)
 

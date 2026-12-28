@@ -1,6 +1,6 @@
 # 汇能智能 Android 客户端
 
-0.27.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
+0.28.0 为内部调试版，应用标识 `cn.huinengkj.monitor`，最低 Android 8.0。原生部分负责站点请求、会话、站点绑定、扫码和返回手势。手机和平板直接通过 API 访问客户站，WebView 只加载随包发布的界面和三维模型代码。调试包供本地联调。
 
 ## 首次使用
 
@@ -42,7 +42,7 @@
 - 站点巡检计划接口返回 `supportsSignature: true` 时，登记页可选填「现场签名」。填写检查结果和说明后签名，改动内容会清空笔迹。签名随草稿加密保存在本机，登记后在有权查看巡检记录的安卓端和网页详情显示。该笔迹仅作现场记录，操作人以登录账号为准。
 - 在设备页点「识别」，选择相机、相册或 NFC。没有 NFC 硬件时仍保留原扫码入口。贴近标签前先点「NFC 识别」，仅读取一条 UTF-8 NDEF Text 记录，内容与设备二维码 JSON 一致，例如 `{"type":"huineng-device","version":1,"origin":"https://monitor.example.com","code":"in1"}`。当前站点与设备编码都匹配才定位。离开页面、切入后台或 25 秒超时即停止读取。应用不写标签，不读取卡号。
 - 具备本站设备查看权限的账号可从识别结果或设备详情打开「设备档案」，查看网关、采样状态、关联资产、投运和质保日期等。
-- 切到「维保档案」可按名称、供应商查找保养、试验、合同和技术资料，筛选已到期条目。按站点登记值核对累计工时、启停次数与阈值，展开履历查看检修前后读数和复核结果。仅开放本站可见设备的 `GET /api/device-care?device=设备编码`，不读取 PDF 文件内容。
+- 切到「维保档案」可按名称、供应商查找保养、试验、合同和技术资料，筛选已到期条目。按站点登记值核对累计工时、启停次数与阈值，展开履历查看检修前后读数和复核结果。维保档案仅显示本站可见设备的信息，不读取 PDF 文件内容。
 - 在设备详情打开「设备二维码」。设备列表可扫码或输入设备编码定位。码内只有格式版本、站点来源和设备编号，识别结果须匹配本站唯一可见设备。切换站点需在「我的 → 我的站点」单独操作。最多保留最近 24 个地址，切换后重新验证，移除单个地址仅移除列表入口。解绑会清空本机所有站点及草稿。
 - 在「分析 → 班次能耗」按北京时间 06:00、14:00、22:00 分班，与前一天相同时段比较。共同覆盖率达到 80% 且用量增幅超过 5% 才标记超耗。「运行日报」提供最近七个自然日的逐时明细、有效覆盖和运维记录。点「导出 PDF」后在系统打印界面选择另存为 PDF。打印内容按当前账号可见范围生成，不会写入站点档案。
 
@@ -167,6 +167,15 @@
 
 登录后在「设备 → 备品备件」筛选低库存、零库存或按库位搜索。点备件查看结存、最低库存、缺口和出入库流水，按工单筛选领用及退回记录。需要设备查看权限。本页只读，领退料沿用工单流程。
 
+## 现场作业和专项分析
+
+- 「分析 → 抄表换表」可扫码或手动选表，核对上次读数、倍率、抄表时刻和换表前后表底。提交后从站端重新读取。未收到明确回执时，先查看台账，避免重复登记。
+- 「设备 → 维保执行」按设备和计划查看到期情况、登记读数、核对执行结果与履历。平板宽屏可并排查看计划、表单、历史。实际登记权限以本站授权为准。
+- 「分析 → 光储分析」按站点数据查看发电、充放电、SOC 和采样覆盖，可点选日期核对时段。缺测不补零，功率积分为估算。
+- 「分析 → 多站经营」核对授权站点的用能和分时成本，支持按时段调整测算价格。仅适用于本机调试连接的综合站及本站管理员账号。缺测站不参加完整数据排名。
+- 在电费账本和分时电费页调出打印预览，可在安卓打印窗口选择保存 PDF。月账、年账、分时明细和移峰对照按 A4 分页。
+- 横屏平板在三维看板选择设备，查看回路诊断、操作结果和历史。点击供电事件或峰值回看对应一小时，切换测点保留时间范围。操作权限与二次验证沿用站点规则。
+
 ## 在 Windows 打开安卓窗口
 
 安装 Android SDK 的 Emulator 和 Platform-Tools，并准备好名为 Huineng_15 的安卓虚拟设备。先构建一次调试包，再从项目根目录双击「打开安卓客户端.bat」。脚本只对指定的模拟器执行覆盖安装，保留原有站点和常用测点。已启动的虚拟设备会被复用。
@@ -181,14 +190,14 @@
 
 - 没有服务器时，选「查看离线样例」。148 个测点及 4 条告警取自配电房仿真网关在 2026-12-26 的一次采样，数据固定。连接失败时不会自动切换到样例。
 - 电脑上的配电房演示站正常运行后，安卓模拟器可在「选择服务器」的「模拟器」一栏选择综合能源、配电房、光伏或储能站点。真机使用 USB 反向端口转发，保持电脑上的服务只监听本机。正式账号请使用 HTTPS。
-- 以下命令从项目根目录运行。USB 需要 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 和一台已授权此电脑调试的手机。双击项目根目录的「连接安卓平板.bat」可一次接通三个已启动的仿真站点。拔线后重新接入时再运行一次，保留已安装的应用和站点绑定。脚本会核对项目和数据来源，跳过不可用的站点及端口冲突。单独运行 PowerShell 脚本时默认配电房 18741，也可用 `-Project solar-station` 连接光伏 18751 或 `-Project storage-station` 连接储能 18761。解除对应映射时传入相同的项目名。找不到 adb 时可指定 `-Adb` 路径。
+- 以下命令从项目根目录运行。USB 需要 [Android SDK Platform-Tools](https://developer.android.com/tools/releases/platform-tools) 和一台已授权此电脑调试的手机。双击项目根目录的「连接安卓平板.bat」可一次接通综合、配电房、光伏和储能四个已启动的站点。拔线后重新接入时再运行一次，保留已安装的应用和站点绑定。脚本会核对项目和数据来源，跳过不可用的站点及端口冲突。单独运行 PowerShell 脚本时默认配电房 18741，也可用 `-Project enterprise-demo` 连接综合站 18731、`-Project solar-station` 连接光伏 18751 或 `-Project storage-station` 连接储能 18761。解除对应映射时传入相同的项目名。找不到 adb 时可指定 `-Adb` 路径。
 
 ```powershell
 # 已安装时省略 -Install，然后在应用中选择「配电房 · USB」并确认连接
 .\mobile\android\connect-usb.ps1 -Install
 # 解除配电房转发
 .\mobile\android\connect-usb.ps1 -Disconnect
-# 解除三个项目的转发
+# 解除四个项目的转发
 .\mobile\android\connect-usb.ps1 -AllProjects -Disconnect
 ```
 
@@ -225,13 +234,16 @@
 | 需量和移峰明细 | `GET /api/history?point=in1.p&hours=168&resolution=5m` |
 | 供电复盘、回路诊断 | `GET /api/feeder-review?days=1`、`GET /api/circuit-diagnostics?device=in1&days=7` |
 | 库存与出入库流水 | `GET /api/spare-parts` |
+| 抄表与换表 | `GET /api/metering`、`POST /api/metering/readings` |
+| 维保计划、读数与执行 | `GET /api/device-care?device=设备编码`、`POST /api/device-care?device=设备编码` |
+| 多站经营 | `GET /api/project-directory`、`GET /api/enterprise-operations`，仅限本机综合站管理员 |
 | 虚拟测点目录和短趋势 | `GET /api/calculated-points`，历史查询带目录中已授权的 `?id=calc-…` |
 
 原生层只访问选定站点和白名单接口。设备列表按本次可见测点分组，曲线沿用项目历史数据，缺测段保留空白。调试样例中部分测点附有同一采样时刻向前的历史片段，未附历史的测点不能在样例中查曲线。
 
 ## 构建与站点码
 
-独立仓库 [huineng-app](https://github.com/SAKUSKYS/huineng-app) 维护手机和平板的同一份源码。以下命令均在仓库根目录执行。先运行 `npm ci`，再用 `npm run prepare:3d` 准备指定版本的三维源码。打包时 `mobile/build-energy.mjs` 另行准备电价、需量和月账算法，缓存在 `.qa/energy-sources`。优先读取同级的两个 Git 仓库，缺少版本时从公开的 GitHub 仓库获取，缓存到 `.qa/twin-sources`。完整联调目录已有 `src/twin`，直接运行原平台的 `npm ci` 即可。
+独立仓库 [huineng-app](https://github.com/SAKUSKYS/huineng-app) 维护手机和平板的同一份源码。以下命令均在仓库根目录执行。先运行 `npm ci`，再用 `npm run prepare:3d` 准备指定版本的三维源码。打包时 `mobile/build-energy.mjs` 另行准备电价、需量和月账算法，缓存在 `.qa/energy-sources-v2`。优先读取同级的两个 Git 仓库，缺少版本时从公开的 GitHub 仓库获取，缓存到 `.qa/twin-sources`。完整联调目录已有 `src/twin`，直接运行原平台的 `npm ci` 即可。
 
 Windows PowerShell 5.1 或 PowerShell 7，JDK 17 或更高。脚本可使用 Android SDK 35，也可在没有完整 SDK 时下载校验过的独立编译工具。首次联网获取依赖后可重复离线构建。调试密钥、密码保护文件和工具留在本机 `.qa/android-tools` 中，不随源码发布。清空这个目录会失去原调试签名。
 
@@ -255,6 +267,12 @@ node mobile/test-tariff-desk.mjs
 node mobile/test-bill-book.mjs
 node mobile/test-feeder-review.mjs
 node mobile/test-stock-book.mjs
+node mobile/test-meter-book.mjs
+node mobile/test-care-desk.mjs
+node mobile/test-renewable-desk.mjs --live
+node mobile/test-fleet-desk.mjs
+node mobile/test-analysis-print.mjs
+node mobile/test-twin-diagnostics.mjs --live
 node mobile/test-daily-report.mjs
 node mobile/test-watch.mjs
 node mobile/test-shift-energy.mjs
