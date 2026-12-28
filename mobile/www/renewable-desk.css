@@ -1,0 +1,68 @@
+.rd-desk { font-variant-numeric:tabular-nums; overflow-wrap:anywhere }
+.rd-tools,.rd-tabs,.rd-info,.rd-axis,.rd-limit,.rd-legend,.rd-range,.rd-pair,.rd-links { display:flex; align-items:center; gap:8px }
+.rd-tools,.rd-info,.rd-links,.rd-legend { flex-wrap:wrap }
+.rd-tools select { flex:1; width:100%; min-width:min(100%,148px) }
+.rd-tabs { flex:1; gap:0; min-width:145px }
+.rd-tab { flex:1; font-size:14px; color:var(--muted); border-radius:8px }
+.rd-tools .link,.rd-limit button { padding:0 10px }
+.rd-info { font-size:12px; margin:10px 0; gap:5px 10px }
+.rd-main,.rd-grid,.rd-aside { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; align-items:start }
+.rd-panel,.rd-overview { background:var(--surface); padding:14px; border-radius:12px; min-width:0 }
+.rd-overview { background:linear-gradient(105deg,#183e58,var(--surface)) }
+.rd-stats { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px }
+.rd-stat b { font-size:20px; font-weight:550; margin-right:4px }
+.rd-stat small,.rd-note,.rd-legend small,.rd-axis,.rd-limit small,.rd-pair small { font-size:12px }
+.rd-stat small:first-child,.rd-note { display:block; margin:0 0 4px }
+.rd-note { margin:10px 0 0; line-height:1.6 }
+.rd-axis,.rd-range,.rd-pair { justify-content:space-between; font-size:13px }
+.rd-legend span { font-size:12px; color:var(--accent) }
+.rd-legend span+span { color:var(--ok) }
+.rd-legend small { margin-left:auto }
+.rd-plot { display:flex; height:128px; margin:12px 0 6px; background:repeating-linear-gradient(to top,var(--rule) 0 1px,transparent 1px 25%) }
+.rd-bar { flex:1; min-width:0; padding:0; display:flex; align-items:flex-end; justify-content:center; gap:1px; border-radius:3px }
+.rd-bar i { display:block; width:38%; max-width:22px; min-height:2px; border-radius:2px 2px 0 0; background:var(--accent) }
+.rd-bar .rd-b { background:var(--ok) }
+.rd-missing { background:repeating-linear-gradient(-45deg,transparent 0 6px,var(--rule) 6px 7px) }
+.rd-bar[aria-pressed=true] { box-shadow:inset 0 0 0 1px var(--accent); background-color:#459ed635 }
+.rd-axis { color:var(--muted) }
+.rd-arrow { font-size:24px; color:var(--accent); width:42px }
+.rd-detail { margin-top:10px; border-top:1px solid var(--rule) }
+.rd-detail .rd-stat b { font-size:16px }
+.rd-range strong { font-weight:500; text-align:center }
+.rd-pair { min-height:32px; gap:6px; flex-wrap:wrap }
+.rd-pair span { margin-left:auto }
+.rd-panel>strong { display:block; margin-bottom:8px }
+.rd-limit { margin-top:8px }
+.rd-limit input { width:70px; flex:1; max-width:120px; margin-left:auto }
+.rd-head,.rd-item,.rd-peer { display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); text-align:right; align-items:center; font-size:12px; padding:0 2px; width:100%; gap:3px; min-height:38px }
+.rd-peer { grid-template-columns:1.6fr repeat(3,minmax(0,1fr)) }
+.rd-head,.rd-panel div.rd-peer { color:var(--muted) }
+.rd-head span:first-child,.rd-item span:first-child,.rd-peer span:first-child { text-align:left }
+.rd-table .link { padding-inline:12px; font-size:14px }
+button.rd-item,button.rd-peer { border-top:1px solid var(--rule); min-height:46px }
+.rd-item[aria-pressed=true],.rd-peer[aria-pressed=true],.rd-tab[aria-pressed=true] { background:#203e60; color:var(--accent) }
+.rd-method { margin-top:8px; font-size:13px; border-top:1px solid var(--rule) }
+.rd-method summary { line-height:42px }
+.rd-links .link { font-size:13px; padding:0 5px }
+@container (min-width:500px) {
+  .rd-stats { grid-template-columns:repeat(4,minmax(0,1fr)) }
+  .rd-tabs { flex:none; width:175px }
+  .rd-head,.rd-item { font-size:14px }
+}
+@container (min-width:740px) {
+  .rd-grid { grid-template-columns:minmax(0,1.55fr) minmax(300px,1fr); gap:14px }
+  .rd-aside { grid-column:2; grid-row:1/3 }
+  .rd-overview { padding:18px 22px }
+  .rd-overview b { font-size:24px }
+  .rd-panel { padding:16px 18px }
+  .rd-plot { height:170px }
+  .rd-pair,.rd-peer,.rd-detail .rd-note { font-size:14px }
+  .rd-peer { grid-template-columns:1.9fr repeat(3,minmax(0,1fr)) }
+  .rd-tab { font-size:15px }
+}
+@container (min-width:1020px) {
+  .rd-plot { height:210px }
+  .rd-item,.rd-head,.rd-pair { font-size:15px }
+  .rd-panel { padding:18px 22px }
+  .rd-detail .rd-stat b { font-size:19px }
+}
