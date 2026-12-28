@@ -3,7 +3,7 @@
 // Each report owns just its contents. Keep the station session, Android back,
 // origin checks and late module loads in one place for every window size.
 window.workbench = (() => {
-  const modules = { demandDesk:'demand-desk', tariffDesk:'tariff-desk', billBook:'bill-book' }
+  const modules = { demandDesk:'demand-desk', tariffDesk:'tariff-desk', billBook:'bill-book', stockBook:'stock-book' }
   let active
   const loading = new Map()
   function load(file) {
