@@ -1,0 +1,40 @@
+#analysis #reportsNav { display:flex; flex-wrap:wrap; gap:6px }
+#analysis #reportsNav button {
+  padding:4px; gap:6px; min-height:44px; flex:1 0 96px; justify-content:center;
+  font-size:14px; border-radius:8px; color:#a6d7ff; white-space:nowrap;
+}
+#analysis #reportsNav svg,#stockBookOpen svg { width:18px; height:18px }
+#reportsNav :is(#billBookOpen,#tariffDeskOpen) svg { color:var(--ok) }
+.device-search-row { min-width:0; display:flex; gap:10px; align-items:center; margin-bottom:8px }
+.device-search-row .lookup { min-width:0; margin:0; flex:1 }
+.wide:not(.docked) .device-search-row { margin:0 }
+.device-search-row:has(.lookup[hidden]) { display:none }
+#stockBookOpen { display:flex; flex:none; align-items:center; justify-content:center; gap:6px; color:var(--accent); font-size:14px; padding:0 10px; background:var(--surface); border-radius:10px }
+#stockBookOpen:active { background:var(--field) }
+#workbench {
+  position:fixed; inset:0; margin:auto; border:0; padding:0; max-height:none; max-width:none;
+  height:100vh; height:100dvh; width:100%; background:var(--bg); color:var(--ink); overflow:hidden;
+}
+#workbench[open] { display:flex; flex-direction:column }
+#workbench::backdrop { background:var(--bg) }
+#workbench>header {
+  flex:none; display:flex; align-items:center; background:var(--surface); border-bottom:1px solid var(--rule);
+  min-height:56px; padding:max(env(safe-area-inset-top),4px) max(16px,calc(50% - 660px)) 4px max(4px,calc(50% - 676px));
+}
+#workbench>header h2 { flex:none; margin:0; font-size:18px }
+#workbenchBack { flex:none; width:44px; color:var(--accent) }
+#workbenchSite { margin-left:auto; padding-left:16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; color:var(--muted); font-size:13px }
+#workbenchBody {
+  container-type:inline-size; flex:1; min-height:0; overflow:auto; overscroll-behavior:contain; width:100%;
+  padding:16px max(16px,calc(50% - 660px)) max(24px,env(safe-area-inset-bottom));
+}
+@media (max-width:359px) {
+  #analysis #reportsNav button { flex-basis:84px; gap:4px; font-size:13px }
+  #analysis #reportsNav svg { width:16px; height:16px }
+  #workbenchBody { padding-inline:10px }
+  #stockBookOpen { padding-inline:5px }
+}
+@media (prefers-reduced-motion:no-preference) {
+  #workbench[open] #workbenchBody { animation:wb-enter .2s ease-out }
+  @keyframes wb-enter { from { opacity:.6; transform:translateY(9px) } }
+}

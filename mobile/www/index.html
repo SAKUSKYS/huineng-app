@@ -79,6 +79,8 @@
   <script defer src="calendar.js"></script>
   <link rel="stylesheet" href="choice-picker.css">
   <script defer src="choice-picker.js"></script>
+  <link rel="stylesheet" href="workbench.css">
+  <script defer src="workbench.js"></script>
   <script defer src="app.js"></script>
   <link rel="stylesheet" href="notifications.css">
   <script defer src="notifications.js"></script>
@@ -177,7 +179,9 @@
             <button id="deviceDiagramView" aria-pressed="false"><span data-icon="circuit"></span><span id="mapCaption">一次图</span></button>
           </div>
         </div>
-        <div class="lookup"><span data-icon="search"></span><input type="search" id="deviceSearch" aria-label="搜索设备" placeholder="搜索设备、编号或网关" autocomplete="off"></div>
+        <div class="device-search-row">
+          <div class="lookup"><span data-icon="search"></span><input type="search" id="deviceSearch" aria-label="搜索设备" placeholder="搜索设备、编号或网关" autocomplete="off"></div>
+        </div>
         <div id="deviceList"></div>
         <div id="powerMapPanel" hidden></div>
       </section>
@@ -204,8 +208,11 @@
           <button data-mode="quality">电能质量</button>
           <button data-mode="coverage" hidden>采集质量</button>
         </div>
-        <div id="reportsNav" hidden><button id="shiftReport">班次能耗<span data-icon="next"></span></button>
-          <button id="dailyReportOpen">运行日报<span data-icon="next"></span></button></div>
+        <div id="reportsNav" hidden>
+          <button id="shiftReport"><span data-icon="bolt"></span>班次能耗</button>
+          <button id="dailyReportOpen"><span data-icon="orders"></span>运行日报</button>
+          <button id="demandDeskOpen" hidden><span data-icon="analysis"></span>需量分析</button>
+        </div>
         <p id="analysisEmpty" class="empty" hidden></p>
         <div id="powerPanel" hidden></div>
         <div id="energyPanel" hidden></div>
@@ -301,6 +308,14 @@
       <button data-tab="profile"><span data-icon="user"></span>我的</button>
     </nav>
   </div>
+  <dialog id="workbench" aria-labelledby="workbenchTitle">
+    <header>
+      <button id="workbenchBack" aria-label="返回" data-icon="back"></button>
+      <h2 id="workbenchTitle"></h2>
+      <span id="workbenchSite"></span>
+    </header>
+    <div id="workbenchBody"></div>
+  </dialog>
   <div id="overlay" hidden>
     <section id="sheet" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
       <header class="line"><button aria-label="返回" id="detailBack" data-icon="back" hidden></button><h2 id="detailTitle"></h2><span id="patrolStamp"></span><button type="button" id="patrolRefresh" aria-label="刷新监测" data-icon="refresh"></button><button type="button" id="collectionRefresh" class="link" aria-label="刷新采集诊断" data-icon="refresh">刷新</button><button type="button" id="favorite" aria-pressed="false" hidden><span data-icon="star"></span><span id="favoriteLabel">加为常用</span></button><button aria-label="关闭" id="close" data-icon="close"></button></header>

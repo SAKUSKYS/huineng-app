@@ -2,6 +2,8 @@
 
 const $ = id => document.getElementById(id)
 const paths = {
+  clock:'M3 12a9 9 0 1 0 18 0 9 9 0 1 0-18 0M12 7v5l3 2',
+  book:'M5 20a2 2 0 0 1 2-2h13V3H7a2 2 0 0 0-2 2v15a2 2 0 0 0 2 2h13M9 7h7M9 11h5',
   fire: 'M12 2c1 5 6 6 4 11 2-1 3-3 3-4 2 3 3 9-2 12-4 2-10 1-12-3-2-4 0-8 3-11 0 2 0 4 2 5-1-5 3-6 2-10Z M12 15q-5 6 0 7 5-1 0-7Z',
   camera: 'M3 5h13v14H3zM16 10l6-4v12l-6-4M6 8h4',
   orders:'M9 5H5v16h14V5h-4M9 3h6v4H9zM8 11h8M8 15h5',
@@ -259,6 +261,7 @@ function task(value) {
 function clear(resetNative = true) {
   window.choicePicker?.reset()
   window.calendar?.reset()
+  window.workbench.reset()
   window.duty?.reset()
   window.calculated?.reset()
   window.watchDesk?.reset()
@@ -751,13 +754,11 @@ function analysis() {
   const power = points.some(p => p.unit === 'kW')
   const coverage = sitePermission('analysis.view','monitor.view','devices.view')
   const energy = power && coverage
-  $('reportsNav').hidden = !energy || !points.some(p=>p.unit==='kW' && p.id.length<=64 && /^[a-zA-Z0-9_-]+[.][a-zA-Z0-9_-]+$/.test(p.id))
   const modes = {power,energy,coverage,compare:true,phase:window.phasePanel.available(points),quality:window.powerQuality.available(points)}
   if (!modes[analysisMode]) {
     resetAnalysis()
     analysisMode = power ? 'power' : 'compare'
   }
-  if (analysisMode === 'coverage') $('reportsNav').hidden = true
   $('analysisModes').classList.toggle('two-rows',Object.values(modes).filter(Boolean).length>4)
   for (const b of $('analysisModes').children) {
     const key = b.dataset.mode
@@ -828,6 +829,7 @@ function render() {
   window.fieldKit?.sync()
   window.shiftEnergy?.update()
   window.dailyReport?.sync()
+  window.workbench.sync()
   $('scanDevice').hidden = sample || !window.HuinengNative?.scanSite || !allPoints().length
   if (tab === 'profile') window.onHuinengAlerts()
   if (selected) details()
@@ -869,6 +871,7 @@ $('deviceSearch').oninput = $('alarmSearch').oninput = $('search').oninput = fil
 $('device').onchange = $('quality').onchange = $('level').onchange = $('status').onchange = filter
 for (const b of $('watchTools').children) b.onclick = ()=>window.watchDesk.open(b.dataset.watch)
 $('dailyReportOpen').onclick = ()=>window.dailyReport.open()
+window.workbench.start()
 $('shiftReport').onclick = ()=>window.shiftEnergy.open()
 if (window.fieldKit.nfc) $('scanDevice').lastChild.textContent='识别'
 $('scanDevice').onclick = ()=>window.fieldKit.open('scanner')
@@ -876,6 +879,7 @@ $('dutyHome').onclick = ()=>window.duty.open('queue')
 $('calculatedOpen').onclick = ()=>window.calculated.open()
 window.onHuinengBack = () => {
   if (window.choicePicker?.back() || window.calendar?.back()) return true
+  if (window.workbench.back()) return true
   if (window.calculated?.back()) return true
   if (window.fieldKit?.back() || window.duty?.back() || window.dailyReport?.back() ||
       window.shiftEnergy?.back() || (!selected && window.watchDesk?.back())) return true
