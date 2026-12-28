@@ -1,3 +1,6 @@
+export { parseFixed, fixedText, meterMedia, monthWindow, decodeMeterBook, activeMeter, forMeter,
+  meterIntervals, appendMeterReading, calculateWindow, moveMonth } from '../src/metering'
+export * as enterprise from '../src/enterpriseAnalysis'
 export * as bill from '../src/electricityBill'
 export * as year from '../src/electricityYear'
 export * as tariff from '../src/tariffComparison'

@@ -10,13 +10,13 @@ const energy = process.argv.includes('--energy')
 const sources = energy ? [
   ['huineng-platform','cdeedd35ba9e1ec4c92161340caf73801cde62ab',
     ['energy','energyCalendar','tariffComparison','tariffExchange','tariffShift','demandAnalysis',
-      'tariffRecord','electricityBill','electricityYear'].map(name=>'src/'+name+'.ts')],
+      'tariffRecord','electricityBill','electricityYear','metering','enterpriseAnalysis','enterpriseOperations'].map(name=>'src/'+name+'.ts')],
 ] : [
   ['huineng-platform','44e8564ff816bc118616fbff0587f8133cdbe1b4',
     ['distributionRoom','model','readingEvidence','pointDisplay','energyCalendar','energy'].map(name=>'src/'+name+'.ts')],
   ['huineng-models','d5b8d2f299ea0c570c493acdcb719aa360a028a4',['src/twin']],
 ]
-const target = resolve(root,energy ? '.qa/energy-sources' : '.qa/twin-sources')
+const target = resolve(root,energy ? '.qa/energy-sources-v2' : '.qa/twin-sources')
 const manifest = JSON.stringify(sources)
 if (existsSync(target)) {
   if (readFileSync(join(target,'sources.json'),'utf8')!==manifest)
