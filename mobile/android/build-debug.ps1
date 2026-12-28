@@ -119,6 +119,8 @@ foreach ($file in Get-ChildItem -LiteralPath $www -File -Recurse) {
 $buildTwin = Join-Path $mobile 'build-twin.mjs'
 Invoke-AndroidCommand 'node' @($buildTwin)
 $payload['assets/www/tablet-twin.js'] = Join-Path $tools 'tablet-twin.js'
+Invoke-AndroidCommand 'node' @((Join-Path $mobile 'build-energy.mjs'))
+$payload['assets/www/energy-core.js'] = Join-Path $tools 'energy-core.js'
 $webCount = $payload.Count
 $payload['assets/licenses/three-LICENSE.txt'] = Join-Path (Split-Path $mobile -Parent) 'node_modules/three/LICENSE'
 foreach ($file in 'ZXing-LICENSE.txt','ZXing-NOTICE.txt','THIRD_PARTY_NOTICES.md') {
