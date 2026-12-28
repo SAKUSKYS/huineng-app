@@ -35,6 +35,10 @@ function response(point,mode) {
     add(t,value)
   }
   // Duplicate and out-of-order entries follow the station's last value.
+  if (mode==='breaks') {
+    samples.find(row=>row.time===begin-day+10*minute).gapBefore=true
+    samples.find(row=>row.time===begin+30*minute).breakBefore=true
+  }
   add(30,500)
   add(30,12)
   // An out-of-query reading cannot complete a future hour.
@@ -139,6 +143,11 @@ try {
   await page.getByLabel('生产日').selectOption(String(begin))
   assert.equal(calls.length,1)
 
+  await refresh('breaks')
+  // Two distinct five-minute gaps across the current and reference traces.
+  const firstHour = await rows.first().locator('span').allTextContents()
+  assert.deepEqual([firstHour[1],firstHour[2],firstHour[4]],['9','7.5','75%'])
+  assert.equal((await states())[0],'覆盖不足')
   await refresh('held')
   mode=''
   await page.getByLabel('班次功率测点').selectOption('out1.p')

@@ -14,9 +14,12 @@ window.powerProfile = (() => {
   function calculate(data, hours) {
     const storage = /^ess\d+\.p$/.test(data.point)
     const byTime = new Map()
+    // Repeated samples may revise a value without repeating its gap marker.
+    const breaks = new Set()
     for (const item of data.samples) {
-      if (item && Number.isSafeInteger(item.time) && item.time > 0 && item.time <= 8640000000000000)
-        byTime.set(item.time,Number.isFinite(item.value) ? item.value : null)
+      if (!Number.isSafeInteger(item?.time) || item.time<=0 || item.time>8640000000000000) continue
+      if (item.gapBefore || item.breakBefore) breaks.add(item.time)
+      byTime.set(item.time,Number.isFinite(item.value) ? item.value : null)
     }
     const times = Array.from(byTime.keys()).sort((a,b) => a-b)
     if (!times.length) return null
@@ -37,7 +40,7 @@ window.powerProfile = (() => {
         const gap = data.transport === 'push'
           ? Math.floor(b/maxGap)-Math.floor(a/maxGap) > 1
           : b-a > maxGap
-        if (b <= from || gap) continue
+        if (b <= from || gap || breaks.has(b)) continue
         const x = byTime.get(a), y = byTime.get(b)
         if (x == null || y == null) continue
         const l = Math.max(a,from), r = Math.min(b,to)

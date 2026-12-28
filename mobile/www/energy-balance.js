@@ -32,7 +32,7 @@ window.energyBalance = (() => {
       const value = point ? row.value : row[key]
       const prev = unique.get(time)
       unique.set(time,{time,value:Number.isFinite(value) ? value : null,
-        gap:row.gapBefore || prev?.gap, replay:row.backfilled || prev?.replay,
+        gap:row.gapBefore || row.breakBefore || prev?.gap, replay:row.backfilled || prev?.replay,
         soc:key==='batteryKw' && Number.isFinite(row.soc) && row.soc>=0 && row.soc<=100 ? row.soc : null})
     }
     const start = end-hours*hour

@@ -12,7 +12,8 @@ const at = Date.UTC(2026,9,9,4)
 const minute = 60000
 const time = ago=>at-ago*minute
 const frame = (ago,p,extra={})=>({timestamp:time(ago),solarKw:4,loadKw:20,batteryKw:p,gridKw:16-p,soc:68,...extra})
-const samples = [frame(120,80),frame(60,8),frame(45,25),frame(30,-4,{gapBefore:true,backfilled:true,soc:60}),frame(15,8),frame(0,2)]
+const samples = [frame(120,80),frame(75,80),frame(60,8,{breakBefore:true}),frame(45,25),
+  frame(30,-4,{gapBefore:true,backfilled:true,soc:60}),frame(15,8),frame(0,2)]
 const path24 = '/api/energy-history?hours=24'
 const path168 = '/api/energy-history?hours=168'
 
@@ -50,12 +51,18 @@ async function exercise(browser,width,height,devices) {
       const params = new URL(path,origin).searchParams
       const point = params.get('point')
       const hours = Number(params.get('hours'))
+      if (hours===1) return [200,{point,unit:'kW',stepMs:10000,samples:[
+        {time:at-40000,value:36},{time:at-30000,value:36},
+        {time:at-20000,value:999,gapBefore:true},{time:at-10000,value:8,breakBefore:true},
+        {time:at-10000,value:72},{time:at,value:72}
+      ]}]
       if (!devices || ![24,168].includes(hours)) return [403,{}]
       queries.push(path)
       const device = points.find(p=>p.id===point)
       if (!device) { errors.push('Unexpected point '+point); return [404,{}] }
       return [200,{point,unit:'kW',transport:'push',gatewayId:device.gatewayId,samples:[
-        {time:time(12),value:50},{time:time(8),value:null},{time:time(4),value:10},{time:at,value:20}
+        {time:time(20),value:60},{time:time(16),value:60,breakBefore:true},{time:time(16),value:60},
+        {time:time(12),value:50,gapBefore:true},{time:time(8),value:null},{time:time(4),value:10},{time:at,value:20}
       ]}]
     }
     errors.push('Unexpected bridge call '+path)
@@ -86,6 +93,11 @@ async function exercise(browser,width,height,devices) {
   try {
     await page.goto(base+'index.html')
     await $('nav [data-tab="analysis"]').tap()
+    // Only two 10 s runs survive. Duplicate timestamps keep the last value
+    // without removing an earlier discontinuity at that timestamp.
+    await $('.lp-head').waitFor()
+    assert.deepEqual(await $('.lp-head b').allTextContents(),['0.3','54'])
+    assert.match(await $('.lp-range').textContent(),/覆盖 0\.5%/)
     await $('[data-mode="energy"]').tap()
     await $('.eb-info').waitFor()
     await check()

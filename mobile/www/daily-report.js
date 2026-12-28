@@ -23,8 +23,11 @@ window.dailyReport = (() => {
     const total = blank()
     const hours = Array.from({length:24},blank)
     const unique = new Map()
+    const breaks = new Set()
     for (const r of data.samples) {
-      if (Number.isSafeInteger(r?.time) && r.time>=start-interval && r.time<=end) unique.set(r.time,r)
+      if (!Number.isSafeInteger(r?.time) || r.time<start-interval || r.time>end) continue
+      if (r.gapBefore || r.breakBefore) breaks.add(r.time)
+      unique.set(r.time,r)
     }
     let previous, backfilled = false
     for (const r of [...unique.values()].sort((a,b)=>a.time-b.time)) {
@@ -37,7 +40,7 @@ window.dailyReport = (() => {
           if (!bucket.low || bucket.low.value>r.value) bucket.low = r
         }
       }
-      if (previous && !r.gapBefore && r.time-previous.time<=interval) {
+      if (previous && !breaks.has(r.time) && r.time-previous.time<=interval) {
         const slope = storage ? 0 : (r.value-previous.value)/(r.time-previous.time)
         for (let t=Math.max(start,previous.time);t<r.time;) {
           const index = Math.floor((t-start)/hour)

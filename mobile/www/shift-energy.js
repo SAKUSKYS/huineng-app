@@ -18,15 +18,17 @@ window.shiftEnergy = (() => {
 
   function intervals(samples,asOf) {
     const unique = new Map()
+    const breaks = new Set()
     for (const row of samples) {
-      if (validTime(row?.time) && row.time<=asOf && row.time>=asOf-7*day)
-        unique.set(row.time,row)
+      if (!validTime(row?.time) || row.time>asOf || row.time<asOf-7*day) continue
+      if (row.gapBefore || row.breakBefore) breaks.add(row.time)
+      unique.set(row.time,row)
     }
     const sorted = Array.from(unique.values()).sort((a,b)=>a.time-b.time)
     const result = []
     for (let i=1;i<sorted.length;i++) {
       const a = sorted[i-1], b = sorted[i]
-      if (b.gapBefore || b.time-a.time>cadence || !Number.isFinite(a.value) || !Number.isFinite(b.value)) continue
+      if (breaks.has(b.time) || b.time-a.time>cadence || !Number.isFinite(a.value) || !Number.isFinite(b.value)) continue
       result.push({start:a.time,end:b.time,p:a.value,q:b.value})
     }
     return result

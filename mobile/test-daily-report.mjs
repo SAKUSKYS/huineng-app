@@ -27,7 +27,7 @@ const order = {id:'WO-000001',device,title:'更换风扇',description:'处理柜
 const record = {id:'IR-000001',planId:'IP-000001',planName:'进线巡查',device,checklist:'风扇',
   actor:'巡检员',dueAt:start,executedAt:start+6*hour,result:'normal',note:'未见异常'}
 const api = id=>'/api/history?point='+id+'&hours=168&resolution=5m'
-function history(point) {
+function history(point,breaks) {
   const storage = point==='ess1.p'
   const samples = Array.from({length:289},(_,i)=>({
     time:start+i*step,
@@ -36,6 +36,7 @@ function history(point) {
   }))
   // Missing intervals must not contribute, including across a day boundary.
   samples.push({time:start-step*3,value:9999},{time:start+25*hour,value:9999})
+  if (breaks) samples.push({...samples[3],gapBefore:true},{...samples[4],breakBefore:true})
   return {point,unit:'kW',stepMs:step,source:'ingest',samples:samples.reverse()}
 }
 
@@ -44,7 +45,7 @@ async function run(browser,width,height,limited=false) {
     isMobile:true,hasTouch:true,reducedMotion:'reduce',serviceWorkers:'block'})
   page.setDefaultTimeout(5000)
   const calls = [], errors = []
-  let offline = false, status = 200, mismatch = false
+  let offline = false, status = 200, mismatch = false, breaks = false
   const permissions = limited?['analysis.view']:['analysis.view','alarms.view','workorders.view','inspections.view']
   page.on('pageerror',e=>errors.push(e.message))
   await page.route('**/*',route=>{
@@ -67,7 +68,7 @@ async function run(browser,width,height,limited=false) {
     if (path==='/api/inspection-records') return [200,{records:[record],devices:[device]}]
     if (path==='/api/workorders') return [200,{orders:[order],devices:[device]}]
     for (const p of points) {
-      if (path===api(p.id)) return [status,history(mismatch?'out1.p':p.id)]
+      if (path===api(p.id)) return [status,history(mismatch?'out1.p':p.id,breaks)]
     }
     if (path.startsWith('/api/history?')) return [403,{}]
     errors.push('Unexpected path '+path)
@@ -115,6 +116,9 @@ async function run(browser,width,height,limited=false) {
     if (limited) {
       assert.equal(await report.locator('.dr-ops').count(),0)
       assert.equal(calls.some(p=>p.includes('inspection') || p.includes('workorders')),false)
+      breaks = true
+      await reload()
+      assert.deepEqual(await values(),['236.667','10','20','0','20','98.6%'])
       return
     }
     const summary = await report.locator('.dr-ops').innerText()
@@ -157,6 +161,10 @@ async function run(browser,width,height,limited=false) {
     assert.match(await report.innerText(),/历史接收于[\s\S]*缓存已失效/)
     assert.deepEqual(await values(),['0','0','6','-6','72','72','12','100%'])
     offline = false
+    // Two five-minute breaks in the charging period remove exactly 1 kWh.
+    breaks = true
+    await reload()
+    assert.deepEqual(await values(),['1','0.042','6','-6','71','72','12','99.3%'])
     mismatch = true
     await reload()
     assert.deepEqual(await values(),[])
