@@ -44,6 +44,12 @@ async function meterTap() {
 try {
   await page.goto(base+'index.html')
   await shot('entry')
+  await page.locator('#choose').tap()
+  await page.getByRole('button',{name:/演示服务器/}).tap()
+  assert.equal(await page.locator('#origin').inputValue(),'https://demo.huinengkj.com')
+  await page.locator('#connect').tap()
+  await page.locator('#error').filter({hasText:'演示服务器暂不可用'}).waitFor()
+  await shot('demo-unavailable')
   await page.locator('#example').tap()
   await view.waitFor()
   await page.locator('#twWait').waitFor({state:'hidden'})

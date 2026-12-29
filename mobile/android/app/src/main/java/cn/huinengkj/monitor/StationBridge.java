@@ -405,7 +405,7 @@ public final class StationBridge {
         if (closed || active == null || !active.verified || active.changing
                 || active.expires <= SystemClock.elapsedRealtime() || address == null) return false;
         try {
-            if (!active.origin.equals(origin(address, debug))) return false;
+            if (DEMO_ORIGIN.equals(active.origin) || !active.origin.equals(origin(address, debug))) return false;
             String record = stationRecord(active.origin, name, debug);
             JSONArray old = new JSONArray(savedSites()), sites = new JSONArray().put(new JSONObject(record));
             for (int i = 0; i < old.length() && sites.length() < 24; i++) {
@@ -571,6 +571,11 @@ public final class StationBridge {
             if (!allowed(method, path) || (input.length() > 16384 && !ORDER_PHOTOS.equals(path)
                     && !VISIT_PHOTOS.equals(path))) throw new IllegalArgumentException();
             String origin = origin(req.getString("origin"), debug);
+            JSONObject body = req.optJSONObject("body");
+            if (!credentialsAllowed(origin, path, body == null ? null : body.opt("username"))) {
+                reply(id, 403, error("演示服务器仅允许使用演示账号登录。"));
+                return;
+            }
             if (active == null || !origin.equals(active.origin) || active.expires <= SystemClock.elapsedRealtime()) {
                 stopAlerts();
                 active = new Session(origin);
@@ -639,7 +644,6 @@ public final class StationBridge {
                 reply(id, 403, error("当前账号无权查看本站工单。"));
                 return;
             }
-            JSONObject body = req.optJSONObject("body");
             boolean devicePost = DEVICES.equals(path) && "POST".equals(method);
             boolean fieldUpdate = METER_ENTRY.equals(path) || (path.startsWith(DEVICE_CARE) && "POST".equals(method));
             boolean operation = fieldUpdate || devicePost || alarmWrite(path) || orderPost || planPost || (switchRoute(path) && "POST".equals(method));
@@ -1114,6 +1118,15 @@ public final class StationBridge {
             Session next = ticket;
             if (status == 200 && identity) {
                 String mode = data.getString("mode");
+                if (DEMO_ORIGIN.equals(ticket.origin)) {
+                    if (SESSION.equals(path)) {
+                        if (!"login".equals(mode) || data.optBoolean("canSetup")) throw new JSONException("demo login");
+                    } else {
+                        JSONObject user = data.getJSONObject("user");
+                        if (!DEMO_USER.equals(user.opt("username")) || user.optBoolean("mustChangePassword"))
+                            throw new JSONException("demo user");
+                    }
+                }
                 if ("authenticated".equals(mode)) {
                     if (!(csrf instanceof String) || !validToken((String) csrf)) throw new JSONException("csrf");
                     next = authenticated(conn, previous, (String) csrf, SESSION.equals(path));

@@ -7,6 +7,8 @@ import java.util.regex.Pattern;
 
 /** Only an origin is configurable. Paths, methods and request fields are owned by the app. */
 final class StationPolicy {
+    static final String DEMO_ORIGIN = "https://demo.huinengkj.com";
+    static final String DEMO_USER = "演示账号";
     static final String SESSION = "/api/session";
     static final String LOGIN = SESSION + "/login";
     static final String LOGOUT = SESSION + "/logout";
@@ -14,6 +16,11 @@ final class StationPolicy {
     static final String DEVICES = SESSION + "/devices";
     static final String CONTROL = "/api/station-control";
     static final String SECURITY = "/api/operation-security";
+
+    static boolean credentialsAllowed(String origin, String path, Object username) {
+        if (!DEMO_ORIGIN.equals(origin)) return true;
+        return !PASSWORD.equals(path) && (!LOGIN.equals(path) || DEMO_USER.equals(username));
+    }
 
     static boolean switchRoute(String path) {
         return CONTROL.equals(path) || SECURITY.equals(path);
@@ -176,6 +183,10 @@ final class StationPolicy {
             throw new IllegalArgumentException();
         }
         if (host.equals("appassets.androidplatform.net")) throw new IllegalArgumentException();
+        if (("https://" + host.replaceFirst("[.]+$", "")).equals(DEMO_ORIGIN)) {
+            if (port != -1 && port != 443) throw new IllegalArgumentException();
+            return DEMO_ORIGIN;
+        }
         String suffix = port == -1 || port == (secure ? 443 : 80) ? "" : ":" + port;
         return (secure ? "https://" : "http://") + host + suffix;
     }

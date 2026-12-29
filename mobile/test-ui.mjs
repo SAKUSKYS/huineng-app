@@ -10,6 +10,7 @@ const fixture = JSON.parse(await readFile(new URL('example.json', web), 'utf8'))
 const output = new URL('../.qa/android-ui/', import.meta.url)
 const base = 'https://appassets.androidplatform.net/www/'
 const local = 'http://127.0.0.1:18741'
+const demo = 'https://demo.huinengkj.com'
 const hasLive = process.argv.includes('--live')
 const browser = await chromium.launch({ channel: process.env.MOBILE_TEST_BROWSER || 'msedge' })
 const errors = []
@@ -21,6 +22,7 @@ async function exercise(width, height, debug) {
   const reduced = width === 320
   if (reduced) await page.emulateMedia({reducedMotion:'reduce'})
   const requests = []
+  const demoPassword = randomUUID()
   let state = 'login'
   const id = selector => page.locator('#' + selector)
   const tab = name => page.locator('nav [data-tab="' + name + '"]').click()
@@ -46,6 +48,24 @@ async function exercise(width, height, debug) {
   })
   await page.exposeFunction('dispatchStation', async ({origin, method, path, body}) => {
     requests.push([origin, method, path])
+    if (origin === demo) {
+      if (method === 'GET' && path === '/api/session') {
+        assert.equal(body,null)
+        if (state === 'down') return [0,{}]
+        if (state === 'other') return [200,{}]
+        if (state === 'anonymous') return [200,{mode:'demo'}]
+        return [200,{mode:'login',canSetup:state === 'unclaimed'}]
+      }
+      if (method === 'POST' && path === '/api/session/login') {
+        assert.deepEqual(body,{username:'演示账号',password:demoPassword})
+        if (state === 'rejected') return [401,{}]
+        return [200,{mode:'authenticated',user:{username:state === 'wrongUser' ? 'operator' : '演示账号',permissions:[]}}]
+      }
+      if (method === 'GET' && path === '/api/telemetry') return [200,{site:{name:'体验站'},points:[]}]
+      if (method === 'GET' && path === '/api/alarms') return [200,{events:[]}]
+      errors.push('Unexpected demo request ' + path)
+      return [403,{}]
+    }
     const history = /^\/api\/history\?point=([a-zA-Z0-9_.-]{1,64})&hours=(1|6|24)$/.exec(path)
     if (hasLive && [local, 'http://127.0.0.1:18751', 'http://127.0.0.1:18761'].includes(origin)
         && method === 'GET' && (history || ['/api/session','/api/telemetry','/api/alarms'].includes(path))) {
@@ -264,6 +284,7 @@ async function exercise(width, height, debug) {
     assert.equal(requests.length, 0)
     if (hasLive && width === 390) {
       await id('choose').click()
+      await id('stationModes').getByRole('button',{name:'模拟器'}).click()
       await id('emulator').waitFor()
       assert.equal(await page.locator('#stationList button').count(),4)
       await check('choose')
@@ -392,6 +413,53 @@ async function exercise(width, height, debug) {
       assert.equal(requests.at(-1)[2], '/api/session/logout')
     }
     assert.equal(await id('password').inputValue(), '')
+    const binding = await page.evaluate(() => localStorage.getItem('test.station'))
+    await id('username').fill('operator')
+    await id('password').fill(randomUUID())
+    await id('cancel').click()
+    await id('choose').click()
+    const row = id('stationList').getByRole('button',{name:/演示服务器/})
+    await row.waitFor()
+    await check('choose-demo')
+    await row.click()
+    assert.equal(await id('origin').inputValue(),demo)
+    assert.equal(requests.filter(([origin])=>origin === demo).length,0)
+    for (state of ['down','other','anonymous','unclaimed']) {
+      await id('connect').click()
+      await id('error').filter({hasText:'演示服务器暂不可用'}).waitFor()
+      assert.ok(await id('error').evaluate(el=>el.getBoundingClientRect().bottom <= innerHeight + 1))
+      assert.ok(await id('connection').isVisible())
+      assert.equal(await page.evaluate(() => localStorage.getItem('test.station')),binding)
+    }
+    if (!debug) await id('origin').fill('https://DEMO.huinengkj.com.:443/#/login')
+    state = 'login'
+    await id('connect').click()
+    await id('credentials').waitFor()
+    assert.equal(await id('username').inputValue(),'演示账号')
+    assert.ok(!await id('username').isEditable())
+    assert.equal(await id('password').inputValue(),'')
+    await check('demo-login')
+    await id('username').evaluate(input=>{input.value='operator'})
+    await id('password').fill(randomUUID())
+    await id('login').click()
+    await id('error').filter({hasText:'演示账号'}).waitFor()
+    assert.ok(requests.every(([origin,method])=>origin !== demo || method === 'GET'))
+    for (state of ['rejected','wrongUser','login']) {
+      await id('password').fill(demoPassword)
+      await id('login').click()
+      if (state !== 'login') {
+        await id('error').filter({hasText:state === 'rejected' ? '演示密码不正确' : '演示服务器暂不可用'}).waitFor()
+        assert.equal(await id('password').inputValue(),'')
+      }
+    }
+    await id('site').getByText('体验站').waitFor()
+    assert.equal(await page.evaluate(() => localStorage.getItem('test.station')),binding)
+    await page.reload()
+    await id('credentials').waitFor()
+    assert.match(await id('address').innerText(),/monitor\.example\.com/)
+    assert.ok(await id('username').isEditable())
+    assert.equal(await id('username').inputValue(),'')
+    assert.equal(await id('password').inputValue(),'')
     await id('cancel').click()
     await id('forget').click()
     await id('confirmForget').click()

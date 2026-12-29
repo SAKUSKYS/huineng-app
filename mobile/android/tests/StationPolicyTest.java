@@ -7,6 +7,18 @@ public final class StationPolicyTest {
     }
 
     public static void main(String[] args) {
+        String demo = StationPolicy.origin("https://DEMO.huinengkj.com.:443/", false);
+        if (!"https://demo.huinengkj.com".equals(demo)
+                || !StationPolicy.credentialsAllowed(demo, StationPolicy.LOGIN, "演示账号")
+                || StationPolicy.credentialsAllowed(demo, StationPolicy.LOGIN, "operator")
+                || StationPolicy.credentialsAllowed(demo, StationPolicy.LOGIN, null)
+                || StationPolicy.credentialsAllowed(demo, StationPolicy.PASSWORD, null)
+                || !StationPolicy.credentialsAllowed("https://station.example.com", StationPolicy.LOGIN, "operator"))
+            throw new AssertionError("Demo credentials must be isolated from other stations");
+        try {
+            StationPolicy.origin(demo + ":8443", true);
+            throw new AssertionError("Unexpected demo port");
+        } catch (IllegalArgumentException expected) { }
         String base = "/api/history?point=";
         expect(true, "GET", base+"in1.p&hours=1&end=1790000000000");
         expect(true, "GET", base+"in1.p&hours=168&resolution=5m");

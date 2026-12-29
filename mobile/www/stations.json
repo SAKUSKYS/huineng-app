@@ -1,5 +1,7 @@
 {
-  "stations": [],
+  "stations": [
+    {"name": "演示服务器", "origin": "https://demo.huinengkj.com"}
+  ],
   "debugStations": [
     {"id": "usb", "name": "配电房 · USB", "origin": "http://127.0.0.1:18741"},
     {"name": "综合能源站 · USB", "origin": "http://127.0.0.1:18731"},

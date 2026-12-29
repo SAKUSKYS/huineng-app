@@ -4,6 +4,7 @@
 const station = (() => {
   const bridge = window.HuinengNative
   const debug = !!(bridge && bridge.isDebugBuild && bridge.isDebugBuild())
+  const demo = Object.freeze({ origin:'https://demo.huinengkj.com', name:'演示服务器', username:'演示账号' })
   let sequence = 0
   let loginId = 0
   const pending = new Map()
@@ -23,6 +24,11 @@ const station = (() => {
     if (url.protocol !== 'https:' && !(debug && local && url.protocol === 'http:')) {
       throw new Error(debug ? '仅本机和局域网可用 HTTP，请使用 HTTPS。' : '请使用 HTTPS 站点地址。')
     }
+    // Manual entry, saved records and QR codes follow the same rules as the public directory.
+    if ('https://' + url.hostname.replace(/[.]+$/, '') === demo.origin) {
+      if (url.port) throw new Error('请使用演示服务器的标准 HTTPS 地址。')
+      return demo.origin
+    }
     return url.origin
   }
 
@@ -32,7 +38,7 @@ const station = (() => {
         /[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/.test(name)) {
       throw new Error('站点名称无效。')
     }
-    return { origin:address, name:name.trim() }
+    return { origin:address, name:address === demo.origin ? demo.name : name.trim() }
   }
 
   function parse(value) {
@@ -49,7 +55,7 @@ const station = (() => {
     }
     const origin = parseOrigin(text)
     const host = new URL(origin).host
-    return { origin, name:host.length <= 80 ? host : '站点' }
+    return { origin, name:origin === demo.origin ? demo.name : host.length <= 80 ? host : '站点' }
   }
 
   function saved() {
@@ -134,5 +140,5 @@ const station = (() => {
     pending.forEach((_, id) => receive(id, 0, {}))
     if (bridge && bridge.clearSession) bridge.clearSession()
   }
-  return { debug, parse, named, request, reset, saved, sites, save, forget, favorites, setFavorites, scan }
+  return { debug, demo, parse, named, request, reset, saved, sites, save, forget, favorites, setFavorites, scan }
 })()

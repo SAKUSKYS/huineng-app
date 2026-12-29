@@ -137,7 +137,9 @@ function preview(item) {
   $('guide').hidden = !!item
   if (!item) return
   panel.append(el('strong','',item.name), el('span','',item.origin))
-  panel.append(el('small','', item.origin.startsWith('http:') ? '调试站点使用明文 HTTP，请勿输入正式账号。' : '请核对站点地址，连接成功后会保存在本机。'))
+  const hint = item.origin === station.demo.origin ? '仅限演示账号，临时访问不会更改本机绑定。' :
+    item.origin.startsWith('http:') ? '调试站点使用明文 HTTP，请勿输入正式账号。' : '请核对站点地址，连接成功后会保存在本机。'
+  panel.append(el('small','',hint))
 }
 function selectStation(item) {
   directory(false)
@@ -156,7 +158,7 @@ function resetSelection() {
   if (binding) recent.append(el('small','','已绑定 · '+binding.name),el('span','',binding.origin))
 }
 function remember(item) {
-  if (!item || item.origin !== origin || sample) return
+  if (!item || item.origin !== origin || sample || origin === station.demo.origin) return
   if (binding && binding.origin === item.origin && binding.name === item.name) return
   if (station.save(item)) {
     binding = item
@@ -308,6 +310,14 @@ function entry(form = 'connection', message = '') {
   for (const id of ['connection','credentials','passwords','enroll','reconnect']) $(id).hidden = id !== form
   $('prompt').textContent = { credentials:'账号登录', passwords:'修改初始密码', enroll:'首次启用', reconnect:'连接站点' }[form] || '绑定站点'
   if (form === 'connection') resetSelection()
+  if (form === 'credentials') {
+    const demo = origin === station.demo.origin
+    $('username').readOnly = demo
+    $('username').value = demo ? station.demo.username : ''
+    $('password').value = ''
+    $('password').autocomplete = demo ? 'off' : 'current-password'
+    $('password').placeholder = demo ? '请输入演示密码，请勿填写个人密码' : ''
+  }
   const name = chosen && chosen.name !== origin.split('//')[1] ? chosen.name+'\n' : ''
   showText('address', form === 'connection' ? '' : name+origin+(saveFailed ? '\n未能保存绑定，下次需重新连接。' : ''))
   showText('error', message)
@@ -339,6 +349,12 @@ async function leave(logout = false) {
 
 async function authenticate(path, body) {
   if (busy) return
+  const demo = origin === station.demo.origin
+  if (demo && path !== 'session' && (path !== 'session/login' || body?.username !== station.demo.username)) {
+    $('username').value = station.demo.username
+    $('password').value = ''
+    return showText('error','演示服务器仅允许使用演示账号登录。')
+  }
   const version = ++epoch
   task(true)
   showText('error','')
@@ -349,6 +365,19 @@ async function authenticate(path, body) {
   submit.textContent = label
   if (epoch !== version) return
   task(false)
+  // The public demo requires a real login. The legacy anonymous mode is only for other stations.
+  if (demo) {
+    const accepted = path === 'session' ? data.mode === 'login' && !data.canSetup :
+      data.mode === 'authenticated' && data.user?.username === station.demo.username && !data.user.mustChangePassword
+    if (status !== 200 || !accepted) {
+      $('password').value = ''
+      station.reset()
+      showText('error',path === 'session/login' && status === 401 ? '演示密码不正确，请重新输入。' :
+        '演示服务器暂不可用，请稍后重试或切换站点。')
+      $('error').scrollIntoView({block:'nearest'})
+      return
+    }
+  }
   const valid = path === 'session' ? ['authenticated','demo','login'].includes(data.mode) : data.mode === 'authenticated'
   if (status !== 200 || !valid || (data.mode === 'authenticated' && (!data.user || typeof data.user.username !== 'string'))) {
     const message = data.error || '无法获取站点会话，请检查站点地址。'
